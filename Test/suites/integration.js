@@ -807,7 +807,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         h.assertEqual(smart['exclude-type'], 'direct', '智能选择组应排除 direct');
         h.assertEqual(
           smart.icon,
-          'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+          'https://fastly.jsdelivr.net/gh/lizhi123le/MyClash@main/Icons/svg/Smart.svg',
           '智能选择组图标应为 Smart.svg',
         );
         h.assertDeep(
@@ -947,7 +947,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertEqual(smart.hidden, true, 'Smart 组应隐藏');
       h.assertEqual(
         smart.icon,
-        'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+        'https://fastly.jsdelivr.net/gh/lizhi123le/MyClash@main/Icons/svg/Smart.svg',
         '智能选择组图标应为 Smart.svg',
       );
       h.assertDeep(smart.proxies, ['🇭🇰 香港 A'], 'Smart 组成员应只含对应地区节点');
@@ -1200,7 +1200,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assertEqual(smart['exclude-type'], 'direct', '智能选择组应排除 direct');
       h.assertEqual(
         smart.icon,
-        'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/Smart.svg',
+        'https://fastly.jsdelivr.net/gh/lizhi123le/MyClash@main/Icons/svg/Smart.svg',
         '智能选择组图标应为 Smart.svg',
       );
       h.assertDeep(
