@@ -49,7 +49,17 @@ const ruleOptionsEnable = {
   美国: true, // 美国地区策略组
   新加坡: true, // 新加坡地区策略组
   台湾: true, // 台湾地区策略组
-  韩国: false, // 韩国地区策略组
+  韩国: true, // 韩国地区策略组
+  法国: true, // 法国地区策略组
+  德国: true, // 德国地区策略组
+  荷兰: false, // 荷兰地区策略组
+  俄罗斯: false, // 俄罗斯地区策略组
+  英国: true, // 英国地区策略组
+  加拿大: false, // 加拿大地区策略组
+  澳大利亚: false, // 澳大利亚地区策略组
+  印度: false, // 印度地区策略组
+  土耳其: false, // 土耳其地区策略组
+  巴西: false, // 巴西地区策略组
 
   // 以下为非分流策略配置
   极简国内外分流模式: false, // 是否启用极简国内外分流模式
@@ -191,6 +201,68 @@ const regionDefinitions = [
     flag: '🇰🇷',
     regex: /🇰🇷|韩国|南韩|首尔|釜山|(?<![A-Za-z])(?:KR|KOR)(?![A-Za-z])|korea|seoul/i,
     icon: `${iconBaseUrl}Korea.svg`,
+  },
+  {
+    name: '法国',
+    flag: '🇫🇷',
+    regex: /🇫🇷|法国|巴黎|马赛|里昂|(?<![A-Za-z])(?:FR|FRA)(?![A-Za-z])|france|paris/i,
+    icon: `${iconBaseUrl}France.svg`,
+  },
+  {
+    name: '德国',
+    flag: '🇩🇪',
+    regex: /🇩🇪|德国|柏林|法兰克福|慕尼黑|(?<![A-Za-z])(?:DE|DEU)(?![A-Za-z])|germany|berlin|frankfurt|munich/i,
+    icon: `${iconBaseUrl}Germany.svg`,
+  },
+  {
+    name: '荷兰',
+    flag: '🇳🇱',
+    regex: /🇳🇱|荷兰|阿姆斯特丹|鹿特丹|(?<![A-Za-z])(?:NL|NLD)(?![A-Za-z])|netherlands|holland|amsterdam/i,
+    icon: `${iconBaseUrl}Netherlands.svg`,
+  },
+  {
+    name: '俄罗斯',
+    flag: '🇷🇺',
+    regex: /🇷🇺|俄罗斯|莫斯科|圣彼得堡|(?<![A-Za-z])(?:RU|RUS)(?![A-Za-z])|russia|moscow/i,
+    icon: `${iconBaseUrl}Russia.svg`,
+  },
+  {
+    name: '英国',
+    flag: '🇬🇧',
+    regex:
+      /🇬🇧|英国|伦敦|曼彻斯特|(?<![A-Za-z])(?:GB|GBR|UK)(?![A-Za-z])|united\s*kingdom|england|london/i,
+    icon: `${iconBaseUrl}UnitedKingdom.svg`,
+  },
+  {
+    name: '加拿大',
+    flag: '🇨🇦',
+    regex: /🇨🇦|加拿大|多伦多|温哥华|蒙特利尔|(?<![A-Za-z])(?:CA|CAN)(?![A-Za-z])|canada|toronto|vancouver/i,
+    icon: `${iconBaseUrl}Canada.svg`,
+  },
+  {
+    name: '澳大利亚',
+    flag: '🇦🇺',
+    regex: /🇦🇺|澳大利亚|澳洲|悉尼|墨尔本|(?<![A-Za-z])(?:AU|AUS)(?![A-Za-z])|australia|sydney|melbourne/i,
+    icon: `${iconBaseUrl}Australia.svg`,
+  },
+  {
+    name: '印度',
+    flag: '🇮🇳',
+    regex: /🇮🇳|印度|孟买|新德里|(?<![A-Za-z])(?:IN|IND)(?![A-Za-z])|india|mumbai/i,
+    icon: `${iconBaseUrl}India.svg`,
+  },
+  {
+    name: '土耳其',
+    flag: '🇹🇷',
+    regex: /🇹🇷|土耳其|伊斯坦布尔|安卡拉|(?<![A-Za-z])(?:TR|TUR)(?![A-Za-z])|turkey|istanbul/i,
+    icon: `${iconBaseUrl}Turkey.svg`,
+  },
+  {
+    name: '巴西',
+    flag: '🇧🇷',
+    regex:
+      /🇧🇷|巴西|圣保罗|里约|(?<![A-Za-z])(?:BR|BRA)(?![A-Za-z])|brazil|sao\s*paulo|rio\s*de\s*janeiro/i,
+    icon: `${iconBaseUrl}Brazil.svg`,
   },
 ];
 

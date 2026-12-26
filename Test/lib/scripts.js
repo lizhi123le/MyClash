@@ -7,16 +7,33 @@
  *
  * suites 声明每个脚本参与的测试范围：
  * - 'node'：Node 单元/集成测试。四个脚本共用同一套断言，脚本只作为参数传入；
- *   版本差异（Bettbox 图形化注册、韩国地区组等）由脚本能力与 meta 决定用例是否注册；
+ *   版本差异（Bettbox 图形化注册、可选地区组等）由脚本能力与 meta 决定用例是否注册；
  * - 'quickjs'：QuickJS 引擎兼容性验证（语法解析 + 顶层执行 + 实际调用 main）。
  */
+const BASE_REGIONS = ['香港', '日本', '美国', '新加坡', '台湾'];
+const FULL_REGIONS = [
+  ...BASE_REGIONS,
+  '韩国',
+  '法国',
+  '德国',
+  '荷兰',
+  '俄罗斯',
+  '英国',
+  '加拿大',
+  '澳大利亚',
+  '印度',
+  '土耳其',
+  '巴西',
+];
+const LITE_REGIONS = [...BASE_REGIONS, '韩国'];
+
 const SCRIPTS = [
   {
     file: 'Script/mihomoScriptLite.js',
     label: '精简版 mihomoScriptLite.js',
     suites: ['node', 'quickjs'],
     meta: {
-      regions: ['香港', '日本', '美国', '新加坡', '台湾'],
+      regions: LITE_REGIONS,
     },
   },
   {
@@ -24,7 +41,7 @@ const SCRIPTS = [
     label: '全量版 mihomoScript.js',
     suites: ['node', 'quickjs'],
     meta: {
-      regions: ['香港', '日本', '美国', '新加坡', '台湾', '韩国'],
+      regions: FULL_REGIONS,
     },
   },
   {
@@ -32,7 +49,7 @@ const SCRIPTS = [
     label: 'Concord 全量版 concordScript.js',
     suites: ['node', 'quickjs'],
     meta: {
-      regions: ['香港', '日本', '美国', '新加坡', '台湾', '韩国'],
+      regions: FULL_REGIONS,
       smart: true,
       filterTailscale: true,
     },
@@ -42,7 +59,7 @@ const SCRIPTS = [
     label: 'Concord 精简版 concordScriptLite.js',
     suites: ['node', 'quickjs'],
     meta: {
-      regions: ['香港', '日本', '美国', '新加坡', '台湾'],
+      regions: LITE_REGIONS,
       smart: true,
       filterTailscale: true,
     },

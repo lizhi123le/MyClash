@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+    <g transform="translate(512 512) scale(7.1111111)">
+    <defs>
+        <linearGradient id="netherlandsred" gradientUnits="userSpaceOnUse" x1="0" y1="-51.39" x2="0" y2="51.39">
+            <stop offset="0" stop-color="#E02444" />
+            <stop offset="100%" stop-color="#C00405" />
+        </linearGradient>
+        <linearGradient id="netherlandsblue" gradientUnits="userSpaceOnUse" x1="0" y1="-51.39" x2="0" y2="51.39">
+            <stop offset="0" stop-color="#21468B" />
+            <stop offset="100%" stop-color="#1D3E7A" />
+        </linearGradient>
+        <clipPath id="flagClip"><path d="M-71.0 34.56L-71.0 -34.56C-71.0 -43.85 -63.46 -51.39 -54.17 -51.39L54.17 -51.39C63.46 -51.39 71.0 -43.85 71.0 -34.56L71.0 34.56C71.0 43.85 63.46 51.39 54.17 51.39L-54.17 51.39C-63.46 51.39 -71.0 43.85 -71.0 34.56Z" /></clipPath>
+    </defs>
+        <path fill="url(#netherlandsred)" clip-path="url(#flagClip)" d="M-71 -51.39H71V-17.13H-71Z" />
+        <path fill="white" clip-path="url(#flagClip)" d="M-71 -17.13H71V17.13H-71Z" />
+        <path fill="url(#netherlandsblue)" clip-path="url(#flagClip)" d="M-71 17.13H71V51.39H-71Z" />
+    </g>
+</svg>

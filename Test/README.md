@@ -39,7 +39,7 @@ pnpm install
 ### 范围说明
 
 - `suites/unit.js` 与 `suites/integration.js` 是唯一一份断言源码，四个脚本只作为数据条目（`lib/scripts.js`）传入，不存在 concord 专属副本。
-- 引擎/版本固有差异只决定「用例是否注册」，不写进断言内部：`Compatible_With_Bettbox` 仅 mihomo 版声明（concord 版跳过「Bettbox 第一页注册」用例）；韩国地区组按 `meta.regions` 判断（concord 精简版与 `mihomoScriptLite.js` 无）。
+- 引擎/版本固有差异只决定「用例是否注册」，不写进断言内部：`Compatible_With_Bettbox` 仅 mihomo 版声明（concord 版跳过「Bettbox 第一页注册」用例）；可选地区组按 `meta.regions` 判断（全量版 11 个、精简版仅韩国），默认开关由脚本自身的 `ruleOptionsEnable` 决定。
 - QuickJS 验证覆盖全部四个脚本（语法解析 + 顶层执行 + `main()` 产出结构）。
 
 ### 单元测试（纯函数）

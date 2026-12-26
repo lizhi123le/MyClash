@@ -1102,31 +1102,63 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(!('default-selected' in aiOf(out)), '美国地区关闭后不应再写默认选中');
     });
   });
-  // 韩国地区组只有全量版定义（精简版无该地区与开关），按脚本声明的地区列表决定是否注册用例
-  if (script.meta.regions.includes('韩国')) {
-    h.test('韩国地区组：全量版默认关闭，开启后按节点生成', () => {
+  // 可选地区组按脚本声明的地区列表决定是否注册用例；默认开关由脚本自身决定
+  // 韩国样本自带国旗（验证已有国旗保持不变），其余样本不带国旗（验证按地区匹配自动补国旗）
+  const optionalRegionCases = {
+    韩国: { sample: '🇰🇷 韩国 01' },
+    法国: { sample: 'France Paris 01', flag: '🇫🇷' },
+    德国: { sample: 'Germany Berlin 01', flag: '🇩🇪' },
+    荷兰: { sample: 'Netherlands Amsterdam 01', flag: '🇳🇱' },
+    俄罗斯: { sample: 'Russia Moscow 01', flag: '🇷🇺' },
+    英国: { sample: 'UnitedKingdom London 01', flag: '🇬🇧' },
+    加拿大: { sample: 'Canada Toronto 01', flag: '🇨🇦' },
+    澳大利亚: { sample: 'Australia Sydney 01', flag: '🇦🇺' },
+    印度: { sample: 'India Mumbai 01', flag: '🇮🇳' },
+    土耳其: { sample: 'Turkey Istanbul 01', flag: '🇹🇷' },
+    巴西: { sample: 'Brazil SaoPaulo 01', flag: '🇧🇷' },
+  };
+  for (const region of Object.keys(optionalRegionCases).filter((name) => script.meta.regions.includes(name))) {
+    const enabledByDefault = api.ruleOptionsEnable[region] === true;
+    h.test(`${region}地区组：默认${enabledByDefault ? '开启' : '关闭'}，切换开关后按节点生成`, () => {
+      const { sample, flag } = optionalRegionCases[region];
+      const expectedName = flag ? `${flag} ${sample}` : sample;
       const build = () => {
         const cfg = fx.minimalSubscription();
         cfg.proxies.push({
-          name: '🇰🇷 韩国 01',
+          name: sample,
           type: 'ss',
-          server: 'kr.example.com',
+          server: 'optional.example.com',
           port: 443,
           cipher: 'aes-256-gcm',
           password: 'x',
         });
         return api.main(cfg);
       };
-      let out = build();
-      h.assert(!groupByName(out['proxy-groups'], '韩国'), '默认不应生成韩国组');
-      h.assert(
-        groupByName(out['proxy-groups'], '其他节点').proxies.includes('🇰🇷 韩国 01'),
-        '关闭的韩国节点应归入其他节点',
-      );
-      withOptions(api, { 韩国: true }, () => {
-        out = build();
-        h.assert(groupByName(out['proxy-groups'], '韩国').proxies.includes('🇰🇷 韩国 01'), '开启后应生成韩国组');
+      const assertDisabled = (out) => {
+        h.assert(!groupByName(out['proxy-groups'], region), `关闭时不应生成${region}组`);
+        h.assert(
+          groupByName(out['proxy-groups'], '其他节点').proxies.includes(expectedName),
+          `关闭的${region}节点应归入其他节点`,
+        );
+      };
+      const assertEnabled = (out) => {
+        const group = groupByName(out['proxy-groups'], region);
+        h.assert(group, `开启时应生成${region}组`);
+        h.assert(group.proxies.includes(expectedName), `${region}组应包含对应节点`);
+      };
+      if (enabledByDefault) assertEnabled(build());
+      else assertDisabled(build());
+      withOptions(api, { [region]: !enabledByDefault }, () => {
+        const out = build();
+        if (enabledByDefault) assertDisabled(out);
+        else assertEnabled(out);
       });
+      if (api.Compatible_With_Bettbox) {
+        h.assert(
+          api.Compatible_With_Bettbox.policyGroupOptions.includes(region),
+          `${region}应注册到 Bettbox 第一页`,
+        );
+      }
     });
   }
   h.test('分流组添加所有节点=true → 分流组含全部节点', () =>

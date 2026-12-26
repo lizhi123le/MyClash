@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+    <g transform="translate(512 512) scale(7.1111111)">
+    <defs>
+        <linearGradient id="unitedkingdomblue" gradientUnits="userSpaceOnUse" x1="0" y1="-51.39" x2="0" y2="51.39">
+            <stop offset="0" stop-color="#124FA3" />
+            <stop offset="100%" stop-color="#10468F" />
+        </linearGradient>
+        <linearGradient id="unitedkingdomred" gradientUnits="userSpaceOnUse" x1="0" y1="-51.39" x2="0" y2="51.39">
+            <stop offset="0" stop-color="#E02444" />
+            <stop offset="100%" stop-color="#C00405" />
+        </linearGradient>
+        <clipPath id="flagClip"><path d="M-71.0 34.56L-71.0 -34.56C-71.0 -43.85 -63.46 -51.39 -54.17 -51.39L54.17 -51.39C63.46 -51.39 71.0 -43.85 71.0 -34.56L71.0 34.56C71.0 43.85 63.46 51.39 54.17 51.39L-54.17 51.39C-63.46 51.39 -71.0 43.85 -71.0 34.56Z" /></clipPath>
+    </defs>
+        <path fill="url(#unitedkingdomblue)" clip-path="url(#flagClip)" d="M-68.52 -51.39H68.52V51.39H-68.52Z" />
+        <path fill="#FCFCFC" clip-path="url(#flagClip)" d="M-52.46 -51.39L-0.21 -12.63L51.82 -51.39H68.52V-38.11L17.13 0.21L68.52 38.33V51.39H51.39L0 13.06L-51.18 51.39H-68.52V38.54L-17.34 0.43L-68.52 -37.69V-51.39Z" />
+        <path fill="url(#unitedkingdomred)" clip-path="url(#flagClip)" d="M22.27 8.78L68.52 42.83V51.39L10.49 8.78ZM-17.13 13.06L-15.85 20.56L-56.96 51.39H-68.52ZM68.52 -51.39V-50.75L15.2 -10.49L15.63 -19.91L57.81 -51.39ZM-68.52 -51.39L-17.34 -13.7H-30.19L-68.52 -42.4Z" />
+        <path fill="#FCFCFC" clip-path="url(#flagClip)" d="M-16.92 -51.39V51.39H17.34V-51.39ZM-68.52 -17.13V17.13H68.52V-17.13Z" />
+        <path fill="url(#unitedkingdomred)" clip-path="url(#flagClip)" d="M-68.52 -10.06V10.49H68.52V-10.06ZM-10.06 -51.39V51.39H10.49V-51.39Z" />
+    </g>
+</svg>

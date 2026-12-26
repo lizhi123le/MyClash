@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+    <g transform="translate(512 512) scale(7.1111111)">
+    <defs>
+        <linearGradient id="turkeyred" gradientUnits="userSpaceOnUse" x1="0" y1="-51.39" x2="0" y2="51.39">
+            <stop offset="0" stop-color="#E02444" />
+            <stop offset="100%" stop-color="#C00405" />
+        </linearGradient>
+        <clipPath id="flagClip"><path d="M-71.0 34.56L-71.0 -34.56C-71.0 -43.85 -63.46 -51.39 -54.17 -51.39L54.17 -51.39C63.46 -51.39 71.0 -43.85 71.0 -34.56L71.0 34.56C71.0 43.85 63.46 51.39 54.17 51.39L-54.17 51.39C-63.46 51.39 -71.0 43.85 -71.0 34.56Z" /></clipPath>
+    </defs>
+        <path fill="url(#turkeyred)" clip-path="url(#flagClip)" d="M-71 -51.39H71V51.39H-71Z" />
+        <path fill="url(#turkeyred)" clip-path="url(#flagClip)" d="M-68.52 -51.39H68.52V51.39H-68.52Z" />
+        <path fill="#FCFCFC" clip-path="url(#flagClip)" d="M18.63 1.61C18.63 15.78 6.94 27.28 -7.49 27.28S-33.62 15.78 -33.62 1.58S-21.93 -24.07 -7.49 -24.07S18.63 -12.57 18.63 1.61" />
+        <path fill="url(#turkeyred)" clip-path="url(#flagClip)" d="M19.91 1.61C19.91 12.95 10.58 22.14 -0.96 22.14S-21.86 12.93 -21.86 1.58S-12.5 -18.93 -0.96 -18.93S19.94 -9.74 19.94 1.61Z" />
+        <path fill="#FCFCFC" clip-path="url(#flagClip)" d="M23.7 -10.39L23.49 -0.9L14.65 1.5L23.38 4.6L23.17 13.32L28.84 6.51L37.45 9.51L32.48 2.21L38.54 -5.05L29.23 -2.48L23.7 -10.41Z" />
+    </g>
+</svg>
