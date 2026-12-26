@@ -50,7 +50,7 @@ const ruleOptionsEnable = {
   新加坡: true, // 新加坡地区策略组
   台湾: true, // 台湾地区策略组
   韩国: true, // 韩国地区策略组
-  法国: true, // 法国地区策略组
+  法国: false, // 法国地区策略组
   德国: true, // 德国地区策略组
   荷兰: false, // 荷兰地区策略组
   俄罗斯: false, // 俄罗斯地区策略组
