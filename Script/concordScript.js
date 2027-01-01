@@ -75,7 +75,7 @@ const ruleOptionsEnable = {
   屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
-  链式代理: false, // 是否启用链式代理（自定义节点作为落地节点，经“链式中转”或其镜像策略组中转）
+  链式代理: false, // 是否启用链式代理（自定义节点作为落地节点，所有策略组前置“链式中转”中转）
 };
 
 // 定义前置规则
@@ -96,13 +96,10 @@ const prefixRules = [
 
 // 此处添加自定义节点，填入下方[]内（可选，留空则不生成“自建节点”策略组）
 // 自定义节点不参与节点过滤与 hosts 改写；与订阅节点（标准化后）重名时自动添加“自建-”前缀
-// 也可直接填策略组名字符串（如 '手动选择'、'自动选择'、'默认代理'、'智能选择'、'香港'）声明可用的链式中转组
-// 链式代理启用时可用 'dialer-proxy' 指定已启用的中转策略组（如 '自动选择'、'智能选择'、'香港-智能选择'），未指定则用“链式中转”
 // 示例：
 // const customProxyConfigs = [
 //   {
 //     name: '自建-日本-01',
-//     'dialer-proxy': '智能选择',
 //     type: 'vmess',
 //     server: '5.6.7.8',
 //     port: 443,
@@ -121,7 +118,6 @@ const prefixRules = [
 const customProxyConfigs = [];
 
 // 链式代理启用时，自定义节点的 dialer-proxy 引用目标
-// 可设为已启用的基础组或地区组名（如 '自动选择'、'智能选择'、'香港-智能选择'），自动生成仅含订阅节点的镜像中转组避免回环
 const dialerProxyName = '链式中转';
 
 // 定义全局排除节点的正则表达式，用于排除非地区节点
@@ -1130,13 +1126,12 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
   const chainEnabled = ruleOptionsEnable.链式代理;
 
   const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
-  const relayTargets = customProxyList.filter((item) => typeof item === 'string');
 
   if (!nodeConfigs.length) {
     if (chainEnabled) {
       throw new Error('启用失败，请在脚本中添加自定义节点后尝试');
     }
-    return { customProxies: [], customProxyNames: [], customNodeGroup: null, relayTargets };
+    return { customProxies: [], customProxyNames: [], customNodeGroup: null };
   }
 
   const usedNames = new Set(filteredProxies.map((p) => p.name));
@@ -1152,6 +1147,9 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     usedNames.add(name);
 
     let customProxy = name === normalized.name ? normalized : { ...normalized, name };
+    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
+    }
     customProxies.push(customProxy);
   }
 
@@ -1168,7 +1166,6 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     customProxies,
     customProxyNames,
     customNodeGroup,
-    relayTargets,
   };
 }
 
@@ -1353,65 +1350,6 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     chainGroup,
     directGroup,
   };
-}
-
-/**
- * 按自定义节点指定的 dialer-proxy 生成仅含订阅节点的中转镜像组，避免与落地节点形成回环
- *
- * @param {object[]} customProxies 标准化后的自定义节点列表
- * @param {object[]} functionalGroups 基础与分流策略组
- * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
- * @param {string[]} filteredProxyNames 过滤后的订阅节点名称列表
- * @param {string[]} [relayTargets=[]] customProxyConfigs 中声明的中转策略组名
- */
-function buildChainRelayGroups(
-  customProxies,
-  functionalGroups,
-  generatedNodeGroups,
-  filteredProxyNames,
-  relayTargets = [],
-) {
-  if (!ruleOptionsEnable.链式代理) {
-    return { customProxies, relayGroups: [] };
-  }
-
-  const groupMap = new Map([...functionalGroups, ...generatedNodeGroups].map((g) => [g.name, g]));
-  const nodeGroupNames = new Set(generatedNodeGroups.map((g) => g.name));
-  const baseGroupNames = new Set(baseGroups.map((g) => g.name).filter((name) => ruleOptionsEnable[name]));
-  const validTargets = new Set([...baseGroupNames, ...nodeGroupNames, '默认代理']);
-  const subscriptionNames = new Set(filteredProxyNames);
-  const visited = new Set();
-  const relayGroups = [];
-
-  /**
-   * 递归生成目标策略组的中转镜像组
-   *
-   * @param {string} name 目标策略组名称
-   */
-  const mirror = (name) => {
-    const mirroredName = `${dialerProxyName}-${name}`;
-    if (visited.has(mirroredName)) return mirroredName;
-    visited.add(mirroredName);
-
-    const group = groupMap.get(name);
-    const proxies = group.proxies
-      .map((p) => (validTargets.has(p) ? mirror(p) : subscriptionNames.has(p) ? p : null))
-      .filter(Boolean);
-    relayGroups.push({ ...group, name: mirroredName, proxies });
-    return mirroredName;
-  };
-
-  const resolvedCustomProxies = customProxies.map((proxy) => {
-    const target = proxy['dialer-proxy'] || dialerProxyName;
-    const dialerTarget = target !== dialerProxyName && validTargets.has(target) ? mirror(target) : dialerProxyName;
-    return dialerTarget === proxy['dialer-proxy'] ? proxy : { ...proxy, 'dialer-proxy': dialerTarget };
-  });
-
-  for (const target of relayTargets) {
-    if (validTargets.has(target)) mirror(target);
-  }
-
-  return { customProxies: resolvedCustomProxies, relayGroups };
 }
 
 /**
@@ -2511,7 +2449,7 @@ function main(config) {
 
   const filteredProxies = filterAndNormalizeProxies(config);
 
-  const { customProxies, customProxyNames, customNodeGroup, relayTargets } = buildCustomGroup(filteredProxies);
+  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
@@ -2528,14 +2466,6 @@ function main(config) {
     directGroup,
   } = buildFunctionalGroups(filteredProxies, generatedNodeGroups, { customProxyNames, customNodeGroup });
 
-  const { customProxies: chainCustomProxies, relayGroups } = buildChainRelayGroups(
-    customProxies,
-    functionalGroups,
-    generatedNodeGroups,
-    filteredProxies.map((p) => p.name),
-    relayTargets,
-  );
-  if (chainGroup) chainGroup.proxies.push(...relayGroups.map((g) => g.name));
   applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups);
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies);
@@ -2590,13 +2520,12 @@ function main(config) {
     'dns-hijack': ['any:53', 'tcp://any:53'],
   };
 
-  newConfig['proxies'] = [...mappedProxies, ...chainCustomProxies, ...directProxies];
+  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
   newConfig['proxy-groups'] = [
     globalGroup,
     ...functionalGroups,
     ...(customNodeGroup ? [customNodeGroup] : []),
     ...(chainGroup ? [chainGroup] : []),
-    ...relayGroups,
     directGroup,
     ...generatedNodeGroups,
   ];
