@@ -52,6 +52,8 @@ async function main() {
       console.log(`${'='.repeat(64)}`);
 
       const api = loadScript(script.file);
+      // 链式代理默认开启；基线用例统一关闭，链式用例再显式开启
+      api.ruleOptionsEnable.链式代理 = false;
       const h = new Harness(script.label);
 
       runUnitTests(h, api);

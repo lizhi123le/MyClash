@@ -75,7 +75,7 @@ const ruleOptionsEnable = {
   屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
-  链式代理: false, // 是否启用链式代理（自定义节点作为落地节点，所有策略组前置“链式中转”中转）
+  链式代理: true, // 是否启用链式代理（所有策略组前置“链式中转”，中转组内选“直连”可关闭）
 };
 
 // 定义前置规则
@@ -1128,9 +1128,6 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
   const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
 
   if (!nodeConfigs.length) {
-    if (chainEnabled) {
-      throw new Error('启用失败，请在脚本中添加自定义节点后尝试');
-    }
     return { customProxies: [], customProxyNames: [], customNodeGroup: null };
   }
 
@@ -1198,11 +1195,11 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const customNodeGroupNames = customNodeGroup ? [customNodeGroup.name] : [];
 
   const chainGroup =
-    chainEnabled && customNodeGroup
+    chainEnabled
       ? {
           ...selectBaseOption,
           name: dialerProxyName,
-          proxies: filteredProxyNames,
+          proxies: [...filteredProxyNames, '直连'],
           icon: `${iconBaseUrl}Bypass.svg`,
         }
       : null;
@@ -1361,7 +1358,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
  * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
  */
 function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups) {
-  if (!ruleOptionsEnable.链式代理 || !customNodeGroup) return;
+  if (!ruleOptionsEnable.链式代理) return;
 
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
   const baseGroupNames = new Set(baseGroups.map((g) => g.name));
@@ -1374,7 +1371,7 @@ function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGr
 
   for (const group of proxyGroups) group['dialer-proxy'] = dialerProxyName;
   const landingGroupNames = minimalModeEnabled ? ['默认代理'] : ['默认代理', ...proxyGroups.map((g) => g.name)];
-  customNodeGroup.proxies = [...customProxyNames, ...landingGroupNames];
+  if (customNodeGroup) customNodeGroup.proxies = [...customProxyNames, ...landingGroupNames];
 }
 
 // ---dns和hosts相关处理---

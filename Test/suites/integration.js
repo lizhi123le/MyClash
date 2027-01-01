@@ -1347,6 +1347,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         ];`,
       ),
     );
+    customApi.ruleOptionsEnable.链式代理 = false;
     const cfg = fx.typicalSubscription();
     // 为自定义节点域名添加 hosts 映射，验证自定义节点不参与 hosts 改写
     cfg.hosts['custom1.example.com'] = '9.9.9.9';
@@ -1396,6 +1397,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     const customApi = loadScript(scriptFile, (code) =>
       code.replace('const customProxyConfigs = [];', chainCustomInjection),
     );
+    customApi.ruleOptionsEnable.链式代理 = false;
     const out = customApi.main(fx.typicalSubscription());
     const n = proxyNames(out.proxies);
     h.assert(n.includes('🇭🇰 自建-香港 01 | 中转'), '重名自定义节点应加自建- 前缀');
@@ -1445,19 +1447,20 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(chain, '应生成链式中转组');
       h.assertEqual(chain.type, 'select');
 
-      // 链式中转直接放入所有订阅节点（不含自定义节点与直连节点），不放入任何策略组
+      // 链式中转放入所有订阅节点与“直连”（用于跳过链式），不含自定义节点与其他策略组
       const customNodeNames = new Set(customGroup.proxies);
       const subscriptionNodes = out.proxies
         .filter((p) => p.type !== 'direct' && !customNodeNames.has(p.name))
         .map((p) => p.name);
       h.assert(subscriptionNodes.length > 0, '前置：应存在订阅节点');
-      h.assertEqual(chain.proxies.length, subscriptionNodes.length, '链式中转应仅包含订阅节点');
+      h.assertEqual(chain.proxies.length, subscriptionNodes.length + 1, '链式中转应含订阅节点与直连');
       for (const name of subscriptionNodes) {
         h.assert(chain.proxies.includes(name), `链式中转应包含节点 ${name}`);
       }
+      h.assert(chain.proxies.includes('直连'), '链式中转应包含直连以跳过链式');
       const allGroupNames = new Set(out['proxy-groups'].map((g) => g.name));
       for (const x of chain.proxies) {
-        h.assert(!allGroupNames.has(x), `链式中转不应放入策略组 ${x}`);
+        if (x !== '直连') h.assert(!allGroupNames.has(x), `链式中转不应放入策略组 ${x}`);
       }
 
       // 链式中转仅嵌套进 GLOBAL，不嵌套进其他任何策略组
@@ -1511,13 +1514,14 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(!('dialer-proxy' in groupByName(groups, '默认代理')), '默认代理不应重复设置 dialer-proxy');
       h.assert(!('dialer-proxy' in landing), '链式落地本身不应设置 dialer-proxy');
       h.assert(!('dialer-proxy' in groupByName(groups, '链式中转')), '链式中转本身不应设置 dialer-proxy');
-      const subscriptionNames = new Set(
-        out.proxies.filter((p) => p.type !== 'direct' && p !== customNode).map((p) => p.name),
-      );
+      const subscriptionNames = new Set([
+        ...out.proxies.filter((p) => p.type !== 'direct' && p !== customNode).map((p) => p.name),
+        '直连',
+      ]);
       h.assertDeep(
         [...groupByName(groups, '链式中转').proxies].sort(),
         [...subscriptionNames].sort(),
-        '链式中转应仅含订阅节点',
+        '链式中转应含订阅节点与直连',
       );
 
       withOptions(customApi, { 手动选择: false, 香港: false }, () => {
@@ -1527,6 +1531,17 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         h.assert(!disabledLanding.proxies.includes('香港'), '关闭的地区组不应进入链式落地');
       });
     });
+  });
+
+  h.test('链式代理默认开启：无自定义节点也可生成，链式中转可选直连跳过链式', () => {
+    const defaultApi = loadScript(scriptFile);
+    h.assertEqual(defaultApi.ruleOptionsEnable.链式代理, true, '链式代理应默认开启');
+    const out = defaultApi.main(fx.typicalSubscription());
+    const chain = groupByName(out['proxy-groups'], '链式中转');
+    h.assert(chain, '默认应生成链式中转组');
+    h.assert(chain.proxies.includes('直连'), '链式中转应含直连选项');
+    h.assertEqual(groupByName(out['proxy-groups'], '手动选择')['dialer-proxy'], '链式中转', '策略组应前置链式中转');
+    h.assert(!groupByName(out['proxy-groups'], '链式落地'), '无自定义节点时不应生成链式落地组');
   });
 
   // ---------------- 异常场景 ----------------

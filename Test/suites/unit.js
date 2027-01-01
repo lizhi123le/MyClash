@@ -128,9 +128,9 @@ function runUnitTests(h, api) {
     const r = api.buildCustomGroup([], custom('自建独享'));
     h.assert(!('dialer-proxy' in r.customProxies[0]), '未启用链式代理时不应添加 dialer-proxy');
   });
-  h.test('链式代理启用但未配置自定义节点 → 抛错', () =>
+  h.test('链式代理启用但未配置自定义节点 → 不生成自定义节点组且不抛错', () =>
     withOptions(api, { 链式代理: true }, () =>
-      h.assertThrows(() => api.buildCustomGroup([], []), /启用失败，请在脚本中添加自定义节点后尝试/),
+      h.assertEqual(api.buildCustomGroup([], []).customNodeGroup, null),
     ),
   );
 
