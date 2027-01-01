@@ -1593,6 +1593,52 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
+  h.test('链式代理：customProxyConfigs 混合策略组名字符串与自建节点对象', () => {
+    const mixTargets = ['手动选择', '自动选择', '默认代理', '香港', ...(script.meta.smart ? ['智能选择'] : [])];
+    const customApi = loadScript(
+      scriptFile,
+      (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [
+            ${mixTargets.map((name) => `'${name}'`).join(', ')},
+            { name: '自建-落地-02', type: 'ss', server: 'custom-mix.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x' },
+          ];`,
+        ),
+    );
+    withOptions(customApi, { 链式代理: true }, () => {
+      const out = customApi.main(fx.typicalSubscription());
+      const groups = out['proxy-groups'];
+      const landing = out.proxies.find((p) => p.server === 'custom-mix.example.com');
+      h.assert(landing, '自建节点应存在');
+      h.assertEqual(landing['dialer-proxy'], '链式中转', '未指定中转的自建节点仍用链式中转');
+
+      const subscriptionNames = new Set(
+        out.proxies.filter((p) => p.type !== 'direct' && p !== landing).map((p) => p.name),
+      );
+      const mirrorNames = new Set(groups.filter((g) => g.name.startsWith('链式中转-')).map((g) => g.name));
+      const chain = groupByName(groups, '链式中转');
+      for (const target of mixTargets) {
+        const name = `链式中转-${target}`;
+        const mirror = groupByName(groups, name);
+        h.assert(mirror, `应生成镜像组 ${name}`);
+        h.assert(chain.proxies.includes(name), `链式中转应包含镜像组 ${name}`);
+        for (const p of mirror.proxies) {
+          h.assert(
+            subscriptionNames.has(p) || mirrorNames.has(p),
+            `镜像组 ${name} 不应包含落地节点或非镜像组 ${p}`,
+          );
+        }
+      }
+
+      withOptions(customApi, { 手动选择: false, 香港: false }, () => {
+        const disabled = customApi.main(fx.typicalSubscription());
+        h.assert(!groupByName(disabled['proxy-groups'], '链式中转-手动选择'), '关闭的基础组不应生成镜像组');
+        h.assert(!groupByName(disabled['proxy-groups'], '链式中转-香港'), '关闭的地区组不应生成镜像组');
+      });
+    });
+  });
+
   // ---------------- 异常场景 ----------------
   h.section('集成测试 · 异常场景');
   h.test('无有效节点（空列表 / 全部可过滤）→ 抛错', () => {

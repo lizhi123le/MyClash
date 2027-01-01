@@ -96,6 +96,7 @@ const prefixRules = [
 
 // 此处添加自定义节点，填入下方[]内（可选，留空则不生成“自建节点”策略组）
 // 自定义节点不参与节点过滤与 hosts 改写；与订阅节点（标准化后）重名时自动添加“自建-”前缀
+// 也可直接填策略组名字符串（如 '手动选择'、'自动选择'、'默认代理'、'智能选择'、'香港'）声明可用的链式中转组
 // 链式代理启用时可用 'dialer-proxy' 指定已启用的中转策略组（如 '自动选择'、'智能选择'、'香港-智能选择'），未指定则用“链式中转”
 // 示例：
 // const customProxyConfigs = [
@@ -1128,18 +1129,21 @@ function buildNodeGroups(filteredProxies, customProxies) {
 function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {
   const chainEnabled = ruleOptionsEnable.链式代理;
 
-  if (!customProxyList.length) {
+  const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
+  const relayTargets = customProxyList.filter((item) => typeof item === 'string');
+
+  if (!nodeConfigs.length) {
     if (chainEnabled) {
       throw new Error('启用失败，请在脚本中添加自定义节点后尝试');
     }
-    return { customProxies: [], customProxyNames: [], customNodeGroup: null };
+    return { customProxies: [], customProxyNames: [], customNodeGroup: null, relayTargets };
   }
 
   const usedNames = new Set(filteredProxies.map((p) => p.name));
   const customPrefix = '自建-';
   const customProxies = [];
 
-  for (const proxy of customProxyList) {
+  for (const proxy of nodeConfigs) {
     const normalized = normalizeProxyName(proxy);
     let name = normalized.name;
     while (usedNames.has(name)) {
@@ -1164,6 +1168,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     customProxies,
     customProxyNames,
     customNodeGroup,
+    relayTargets,
   };
 }
 
@@ -1357,8 +1362,15 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
  * @param {object[]} functionalGroups 基础与分流策略组
  * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
  * @param {string[]} filteredProxyNames 过滤后的订阅节点名称列表
+ * @param {string[]} [relayTargets=[]] customProxyConfigs 中声明的中转策略组名
  */
-function buildChainRelayGroups(customProxies, functionalGroups, generatedNodeGroups, filteredProxyNames) {
+function buildChainRelayGroups(
+  customProxies,
+  functionalGroups,
+  generatedNodeGroups,
+  filteredProxyNames,
+  relayTargets = [],
+) {
   if (!ruleOptionsEnable.链式代理) {
     return { customProxies, relayGroups: [] };
   }
@@ -1366,7 +1378,7 @@ function buildChainRelayGroups(customProxies, functionalGroups, generatedNodeGro
   const groupMap = new Map([...functionalGroups, ...generatedNodeGroups].map((g) => [g.name, g]));
   const nodeGroupNames = new Set(generatedNodeGroups.map((g) => g.name));
   const baseGroupNames = new Set(baseGroups.map((g) => g.name).filter((name) => ruleOptionsEnable[name]));
-  const validTargets = new Set([...baseGroupNames, ...nodeGroupNames]);
+  const validTargets = new Set([...baseGroupNames, ...nodeGroupNames, '默认代理']);
   const subscriptionNames = new Set(filteredProxyNames);
   const visited = new Set();
   const relayGroups = [];
@@ -1383,7 +1395,7 @@ function buildChainRelayGroups(customProxies, functionalGroups, generatedNodeGro
 
     const group = groupMap.get(name);
     const proxies = group.proxies
-      .map((p) => (nodeGroupNames.has(p) ? mirror(p) : subscriptionNames.has(p) ? p : null))
+      .map((p) => (validTargets.has(p) ? mirror(p) : subscriptionNames.has(p) ? p : null))
       .filter(Boolean);
     relayGroups.push({ ...group, name: mirroredName, proxies });
     return mirroredName;
@@ -1394,6 +1406,10 @@ function buildChainRelayGroups(customProxies, functionalGroups, generatedNodeGro
     const dialerTarget = target !== dialerProxyName && validTargets.has(target) ? mirror(target) : dialerProxyName;
     return dialerTarget === proxy['dialer-proxy'] ? proxy : { ...proxy, 'dialer-proxy': dialerTarget };
   });
+
+  for (const target of relayTargets) {
+    if (validTargets.has(target)) mirror(target);
+  }
 
   return { customProxies: resolvedCustomProxies, relayGroups };
 }
@@ -2470,7 +2486,7 @@ function main(config) {
 
   const filteredProxies = filterAndNormalizeProxies(config);
 
-  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
+  const { customProxies, customProxyNames, customNodeGroup, relayTargets } = buildCustomGroup(filteredProxies);
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
@@ -2492,6 +2508,7 @@ function main(config) {
     functionalGroups,
     generatedNodeGroups,
     filteredProxies.map((p) => p.name),
+    relayTargets,
   );
   if (chainGroup) chainGroup.proxies.push(...relayGroups.map((g) => g.name));
 
