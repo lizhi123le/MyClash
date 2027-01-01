@@ -1639,6 +1639,43 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
+  h.test('链式代理：落地组包含所有已启用策略组且其 dialer-proxy 指向链式中转', () => {
+    const customApi = loadScript(
+      scriptFile,
+      (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [
+            { name: '自建-落地-02', type: 'ss', server: 'custom-landing.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x' },
+          ];`,
+        ),
+    );
+    withOptions(customApi, { 链式代理: true }, () => {
+      const out = customApi.main(fx.typicalSubscription());
+      const groups = out['proxy-groups'];
+      const landing = groupByName(groups, '链式落地');
+      const expected = ['手动选择', '自动选择', '香港', '其他节点', ...(script.meta.smart ? ['智能选择'] : [])];
+
+      h.assert(landing.proxies.includes('自建-落地-02'), '链式落地应含自定义节点');
+      h.assert(landing.proxies.includes('默认代理'), '链式落地应含默认代理');
+      for (const name of expected) {
+        h.assert(landing.proxies.includes(name), `链式落地应含策略组 ${name}`);
+        h.assertEqual(groupByName(groups, name)['dialer-proxy'], '链式中转', `策略组 ${name} 应经链式中转中转`);
+      }
+      // 默认代理的成员（基础组/地区组/自定义节点）已各自带 dialer-proxy，自身不重复设置以免二次中转
+      h.assert(!('dialer-proxy' in groupByName(groups, '默认代理')), '默认代理不应重复设置 dialer-proxy');
+      h.assert(!('dialer-proxy' in landing), '链式落地本身不应设置 dialer-proxy');
+      h.assert(!('dialer-proxy' in groupByName(groups, '链式中转')), '链式中转本身不应设置 dialer-proxy');
+
+      withOptions(customApi, { 手动选择: false, 香港: false }, () => {
+        const disabled = customApi.main(fx.typicalSubscription());
+        const disabledLanding = groupByName(disabled['proxy-groups'], '链式落地');
+        h.assert(!disabledLanding.proxies.includes('手动选择'), '关闭的基础组不应进入链式落地');
+        h.assert(!disabledLanding.proxies.includes('香港'), '关闭的地区组不应进入链式落地');
+      });
+    });
+  });
+
   // ---------------- 异常场景 ----------------
   h.section('集成测试 · 异常场景');
   h.test('无有效节点（空列表 / 全部可过滤）→ 抛错', () => {

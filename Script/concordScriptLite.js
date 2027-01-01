@@ -1035,6 +1035,31 @@ function buildChainRelayGroups(
   return { customProxies: resolvedCustomProxies, relayGroups };
 }
 
+/**
+ * 链式代理启用时，将已启用的落地策略组加入“链式落地”，并为其设置 dialer-proxy
+ *
+ * @param {object} customNodeGroup “链式落地”自定义节点组
+ * @param {string[]} customProxyNames 自定义节点名称列表
+ * @param {object[]} functionalGroups 基础与分流策略组
+ * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
+ */
+function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups) {
+  if (!ruleOptionsEnable.链式代理 || !customNodeGroup) return;
+
+  const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
+  const baseGroupNames = new Set(baseGroups.map((g) => g.name));
+  const proxyGroups = minimalModeEnabled
+    ? functionalGroups.filter((g) => g.name === '默认代理')
+    : [
+        ...functionalGroups.filter((g) => baseGroupNames.has(g.name)),
+        ...generatedNodeGroups.filter((g) => g.type === 'select'),
+      ];
+
+  for (const group of proxyGroups) group['dialer-proxy'] = dialerProxyName;
+  const landingGroupNames = minimalModeEnabled ? ['默认代理'] : ['默认代理', ...proxyGroups.map((g) => g.name)];
+  customNodeGroup.proxies = [...customProxyNames, ...landingGroupNames];
+}
+
 // ---dns和hosts相关处理---
 
 // 常见的公共 DNS，用于过滤订阅中的公共 DNS：按 IP 与域名关键字分开维护，避免运行时逐条判断
@@ -2124,6 +2149,7 @@ function main(config) {
     relayTargets,
   );
   if (chainGroup) chainGroup.proxies.push(...relayGroups.map((g) => g.name));
+  applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups);
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies);
 
