@@ -118,6 +118,7 @@ const prefixRules = [
 const customProxyConfigs = [];
 
 // 链式代理启用时，自定义节点的 dialer-proxy 引用目标
+// 可设为已启用的基础组或地区组名（如 '自动选择'、'智能选择'、'香港-智能选择'），自动生成仅含订阅节点的镜像中转组避免回环
 const dialerProxyName = '链式中转';
 
 // 定义全局排除节点的正则表达式，用于排除非地区节点
@@ -1145,9 +1146,6 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     usedNames.add(name);
 
     let customProxy = name === normalized.name ? normalized : { ...normalized, name };
-    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
-      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
-    }
     customProxies.push(customProxy);
   }
 
@@ -1348,6 +1346,54 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     chainGroup,
     directGroup,
   };
+}
+
+/**
+ * 按自定义节点指定的 dialer-proxy 生成仅含订阅节点的中转镜像组，避免与落地节点形成回环
+ *
+ * @param {object[]} customProxies 标准化后的自定义节点列表
+ * @param {object[]} functionalGroups 基础与分流策略组
+ * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
+ * @param {string[]} filteredProxyNames 过滤后的订阅节点名称列表
+ */
+function buildChainRelayGroups(customProxies, functionalGroups, generatedNodeGroups, filteredProxyNames) {
+  if (!ruleOptionsEnable.链式代理) {
+    return { customProxies, relayGroups: [] };
+  }
+
+  const groupMap = new Map([...functionalGroups, ...generatedNodeGroups].map((g) => [g.name, g]));
+  const nodeGroupNames = new Set(generatedNodeGroups.map((g) => g.name));
+  const baseGroupNames = new Set(baseGroups.map((g) => g.name).filter((name) => ruleOptionsEnable[name]));
+  const validTargets = new Set([...baseGroupNames, ...nodeGroupNames]);
+  const subscriptionNames = new Set(filteredProxyNames);
+  const visited = new Set();
+  const relayGroups = [];
+
+  /**
+   * 递归生成目标策略组的中转镜像组
+   *
+   * @param {string} name 目标策略组名称
+   */
+  const mirror = (name) => {
+    const mirroredName = `${dialerProxyName}-${name}`;
+    if (visited.has(mirroredName)) return mirroredName;
+    visited.add(mirroredName);
+
+    const group = groupMap.get(name);
+    const proxies = group.proxies
+      .map((p) => (nodeGroupNames.has(p) ? mirror(p) : subscriptionNames.has(p) ? p : null))
+      .filter(Boolean);
+    relayGroups.push({ ...group, name: mirroredName, proxies });
+    return mirroredName;
+  };
+
+  const resolvedCustomProxies = customProxies.map((proxy) => {
+    const target = proxy['dialer-proxy'] || dialerProxyName;
+    const dialerTarget = target !== dialerProxyName && validTargets.has(target) ? mirror(target) : dialerProxyName;
+    return dialerTarget === proxy['dialer-proxy'] ? proxy : { ...proxy, 'dialer-proxy': dialerTarget };
+  });
+
+  return { customProxies: resolvedCustomProxies, relayGroups };
 }
 
 // ---dns和hosts相关处理---
@@ -2439,6 +2485,14 @@ function main(config) {
     directGroup,
   } = buildFunctionalGroups(filteredProxies, generatedNodeGroups, { customProxyNames, customNodeGroup });
 
+  const { customProxies: chainCustomProxies, relayGroups } = buildChainRelayGroups(
+    customProxies,
+    functionalGroups,
+    generatedNodeGroups,
+    filteredProxies.map((p) => p.name),
+  );
+  if (chainGroup) chainGroup.proxies.push(...relayGroups.map((g) => g.name));
+
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies);
 
   newConfig['dns'] = dns;
@@ -2491,12 +2545,13 @@ function main(config) {
     'dns-hijack': ['any:53', 'tcp://any:53'],
   };
 
-  newConfig['proxies'] = [...mappedProxies, ...customProxies, ...directProxies];
+  newConfig['proxies'] = [...mappedProxies, ...chainCustomProxies, ...directProxies];
   newConfig['proxy-groups'] = [
     globalGroup,
     ...functionalGroups,
     ...(customNodeGroup ? [customNodeGroup] : []),
     ...(chainGroup ? [chainGroup] : []),
+    ...relayGroups,
     directGroup,
     ...generatedNodeGroups,
   ];

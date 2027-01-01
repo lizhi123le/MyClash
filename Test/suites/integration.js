@@ -1482,6 +1482,117 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
+  h.test('链式代理：指定已启用的基础组/地区组作中转 → 生成仅含订阅节点的镜像组', () => {
+    const customApi = loadScript(
+      scriptFile,
+      (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [
+            { name: '自建-自动', type: 'ss', server: 'custom-auto.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '自动选择' },
+            { name: '自建-香港', type: 'ss', server: 'custom-hk.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港' },
+            { name: '自建-香港自动', type: 'ss', server: 'custom-hk-auto.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港-自动选择' },
+          ];`,
+        ),
+    );
+    withOptions(customApi, { 链式代理: true }, () => {
+      const out = customApi.main(fx.typicalSubscription());
+      const groups = out['proxy-groups'];
+      const byServer = (server) => out.proxies.find((p) => p.server === server);
+      const customServers = new Set(['custom-auto.example.com', 'custom-hk.example.com', 'custom-hk-auto.example.com']);
+      const customNames = new Set(out.proxies.filter((p) => customServers.has(p.server)).map((p) => p.name));
+      const subscriptionNames = new Set(
+        out.proxies.filter((p) => p.type !== 'direct' && !customNames.has(p.name)).map((p) => p.name),
+      );
+
+      h.assertEqual(byServer('custom-auto.example.com')['dialer-proxy'], '链式中转-自动选择');
+      h.assertEqual(byServer('custom-hk.example.com')['dialer-proxy'], '链式中转-香港');
+      h.assertEqual(byServer('custom-hk-auto.example.com')['dialer-proxy'], '链式中转-香港-自动选择');
+
+      const autoMirror = groupByName(groups, '链式中转-自动选择');
+      const hkMirror = groupByName(groups, '链式中转-香港');
+      const hkAutoMirror = groupByName(groups, '链式中转-香港-自动选择');
+      h.assert(autoMirror && hkMirror && hkAutoMirror, '应生成对应中转镜像组');
+      h.assertEqual(autoMirror.type, 'url-test', '自动选择镜像组应保留原组类型');
+      h.assertDeep([...autoMirror.proxies].sort(), [...subscriptionNames].sort(), '自动选择镜像组应仅含订阅节点');
+      h.assert(hkMirror.proxies.includes('链式中转-香港-自动选择'), '地区镜像组应嵌套自动选择镜像组');
+      for (const g of [autoMirror, hkMirror, hkAutoMirror]) {
+        for (const p of g.proxies) {
+          h.assert(!customNames.has(p), `镜像组 ${g.name} 不应包含落地节点 ${p}`);
+        }
+      }
+      const chain = groupByName(groups, '链式中转');
+      for (const name of ['链式中转-自动选择', '链式中转-香港', '链式中转-香港-自动选择']) {
+        h.assert(chain.proxies.includes(name), `链式中转应包含镜像组 ${name}`);
+      }
+    });
+  });
+
+  if (script.meta.smart) {
+    h.test('链式代理（Concord）：支持智能选择组与地区智能选择组作中转并遵守开关', () => {
+      const customApi = loadScript(
+        scriptFile,
+        (code) =>
+          code.replace(
+            'const customProxyConfigs = [];',
+            `const customProxyConfigs = [
+              { name: '自建-智能', type: 'ss', server: 'custom-smart.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '智能选择' },
+              { name: '自建-香港智能', type: 'ss', server: 'custom-hk-smart.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港-智能选择' },
+              { name: '自建-无智能', type: 'ss', server: 'custom-no-smart.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '智能选择' },
+            ];`,
+          ),
+      );
+      withOptions(customApi, { 链式代理: true }, () => {
+        const out = customApi.main(fx.typicalSubscription());
+        const groups = out['proxy-groups'];
+        const byServer = (server) => out.proxies.find((p) => p.server === server);
+        h.assertEqual(byServer('custom-smart.example.com')['dialer-proxy'], '链式中转-智能选择');
+        h.assertEqual(byServer('custom-hk-smart.example.com')['dialer-proxy'], '链式中转-香港-智能选择');
+        h.assertEqual(groupByName(groups, '链式中转-智能选择').type, 'smart');
+        h.assertEqual(groupByName(groups, '链式中转-香港-智能选择').type, 'smart');
+
+        withOptions(customApi, { 智能选择: false, 生成地区智能选择组: false }, () => {
+          const disabledOut = customApi.main(fx.typicalSubscription());
+          for (const server of [
+            'custom-smart.example.com',
+            'custom-hk-smart.example.com',
+            'custom-no-smart.example.com',
+          ]) {
+            h.assertEqual(
+              disabledOut.proxies.find((p) => p.server === server)['dialer-proxy'],
+              '链式中转',
+              '目标策略组关闭时应回退到链式中转',
+            );
+          }
+          h.assert(!groupByName(disabledOut['proxy-groups'], '链式中转-智能选择'), '不应生成已关闭组的镜像组');
+          h.assert(!groupByName(disabledOut['proxy-groups'], '链式中转-香港-智能选择'), '不应生成已关闭地区组的镜像组');
+        });
+      });
+    });
+  }
+
+  h.test('链式代理：目标基础组/地区组关闭时回退到链式中转', () => {
+    const customApi = loadScript(
+      scriptFile,
+      (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [
+            { name: '自建-自动', type: 'ss', server: 'custom-auto2.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '自动选择' },
+            { name: '自建-香港', type: 'ss', server: 'custom-hk2.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x', 'dialer-proxy': '香港' },
+          ];`,
+        ),
+    );
+    withOptions(customApi, { 链式代理: true, 自动选择: false, 香港: false }, () => {
+      const out = customApi.main(fx.typicalSubscription());
+      for (const server of ['custom-auto2.example.com', 'custom-hk2.example.com']) {
+        h.assertEqual(out.proxies.find((p) => p.server === server)['dialer-proxy'], '链式中转');
+      }
+      h.assert(!groupByName(out['proxy-groups'], '链式中转-自动选择'), '不应生成自动选择镜像组');
+      h.assert(!groupByName(out['proxy-groups'], '链式中转-香港'), '不应生成香港镜像组');
+    });
+  });
+
   // ---------------- 异常场景 ----------------
   h.section('集成测试 · 异常场景');
   h.test('无有效节点（空列表 / 全部可过滤）→ 抛错', () => {
