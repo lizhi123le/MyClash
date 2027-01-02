@@ -1484,10 +1484,13 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       const relayNodes = relayNodesOf(out);
       const relayNameSet = new Set(relayNodes.map((p) => p.name));
 
-      // “链式落地”包含所有落地节点与“直连”
+      // “链式落地”包含所有落地节点与自定义节点，不含“直连”
       const customGroup = groupByName(groups, '链式落地');
       h.assert(customGroup, '链式落地组应存在');
-      h.assert(!groupByName(groups, '自建节点'), '链式代理启用时不应存在“自建节点”组');
+      const customSelect = groupByName(groups, '自建节点');
+      h.assert(customSelect, '配置自定义节点时应生成自建节点手动选择组');
+      h.assert(customSelect.proxies.includes('🇭🇰 自建-香港 01 | 中转'), '自建节点组应含自定义节点原名');
+      h.assert(groupByName(groups, '默认代理').proxies.includes('自建节点'), '默认代理应含自建节点组');
       h.assert(
         customGroup.proxies.includes('🇭🇰 自建-香港 01 | 中转'),
         '链式落地组应含自定义节点',
@@ -1753,6 +1756,11 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       [...landingCopiesOf(mode3).map((p) => p.name)].sort(),
       '模式3链式落地只含全部落地副本',
     );
+    const customSelect3 = groupByName(groups3, '自建节点');
+    h.assert(customSelect3, '模式3配置自定义节点时应生成自建节点组');
+    h.assert(customSelect3.proxies.includes(customProxy(mode3).name), '自建节点组应含自定义节点原名');
+    h.assert(policy3.proxies.includes('自建节点'), '链式策略应含自建节点组');
+    h.assert(groupByName(groups3, '默认代理').proxies.includes('自建节点'), '默认代理应含自建节点组');
     h.assertEqual(groups3[groups3.length - 1].name, '链式落地', '模式3链式落地应排在最后');
 
     for (const mode of [false, 0, 4]) {
@@ -1800,6 +1808,11 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         [...landingCopiesOf(out).map((p) => p.name)].sort(),
         '链式落地应含所有落地副本且不含直连',
       );
+      const customSelect = groupByName(groups, '自建节点');
+      h.assert(customSelect, '模式2配置自定义节点时应生成自建节点组');
+      h.assert(customSelect.proxies.includes('🇭🇰 自建-香港 01 | 中转'), '自建节点组应含自定义节点原名');
+      h.assert(policy.proxies.includes('自建节点'), '链式策略应含自建节点组');
+      h.assert(groupByName(groups, '默认代理').proxies.includes('自建节点'), '默认代理应含自建节点组');
       const expectedPolicyProxies = groups
         .filter((g) => g.name !== 'GLOBAL' && g.name !== '链式策略' && g.name !== '链式落地')
         .map((g) => g.name);

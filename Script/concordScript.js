@@ -1156,6 +1156,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
           proxies: [],
           icon: `${iconBaseUrl}Server.svg`,
         },
+        customSelectGroup: null,
       };
     }
     return {
@@ -1164,6 +1165,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
       landingCustomProxies: [],
       landingCustomProxyNames: [],
       customNodeGroup: null,
+      customSelectGroup: null,
     };
   }
 
@@ -1206,12 +1208,23 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     icon: `${iconBaseUrl}Server.svg`,
   };
 
+  const customSelectGroup =
+    chainMode === 0
+      ? null
+      : {
+          ...selectBaseOption,
+          name: '自建节点',
+          proxies: customProxyNames,
+          icon: `${iconBaseUrl}Server.svg`,
+        };
+
   return {
     customProxies,
     customProxyNames,
     landingCustomProxies,
     landingCustomProxyNames,
     customNodeGroup,
+    customSelectGroup,
   };
 }
 
@@ -1237,7 +1250,8 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const priorityRules = [];
   const finalRuleProviders = { ...baseRuleProviders };
 
-  const { customProxyNames = [], customNodeGroup = null, relayProxyNames = [] } = customInfo || {};
+  const { customProxyNames = [], customNodeGroup = null, relayProxyNames = [], customSelectGroupName = null } =
+    customInfo || {};
   const filteredProxyNames = filteredProxies.map((p) => p.name);
   const allProxyNames = [...filteredProxyNames, ...customProxyNames];
   const selectNodeGroupNames = generatedNodeGroups.filter((g) => g.type === 'select').map((g) => g.name);
@@ -1272,6 +1286,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
       name: '默认代理',
       proxies: [
         ...allProxyNames,
+        ...(customSelectGroupName ? [customSelectGroupName] : []),
         ...(smartSelectGroupEnabled ? ['智能选择'] : []),
         ...(autoSelectGroupEnabled ? ['自动选择'] : []),
       ],
@@ -2552,12 +2567,19 @@ function main(config) {
 
   const filteredProxies = filterAndNormalizeProxies(config);
 
-  const { customProxies, customProxyNames, landingCustomProxies, landingCustomProxyNames, customNodeGroup } =
-    buildCustomGroup(filteredProxies);
+  const {
+    customProxies,
+    customProxyNames,
+    landingCustomProxies,
+    landingCustomProxyNames,
+    customNodeGroup,
+    customSelectGroup,
+  } = buildCustomGroup(filteredProxies);
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
     : buildNodeGroups(filteredProxies, customProxies);
+  if (customSelectGroup) generatedNodeGroups.push(customSelectGroup);
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies);
   const { landingProxies, relayProxies, policyProxies, relayProxyNames, policyProxyNames } = buildChainProxies(
@@ -2578,6 +2600,7 @@ function main(config) {
     customProxyNames,
     customNodeGroup,
     relayProxyNames,
+    customSelectGroupName: customSelectGroup ? customSelectGroup.name : null,
   });
 
   const chainMode = getChainProxyMode();

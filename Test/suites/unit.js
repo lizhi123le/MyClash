@@ -113,6 +113,7 @@ function runUnitTests(h, api) {
   h.test('未配置自定义节点 → 不生成自建节点组', () => {
     const r = api.buildCustomGroup([mkCustomProxy('🇭🇰 香港 01')], []);
     h.assert(!r.customNodeGroup, '不应生成自建节点组');
+    h.assert(!r.customSelectGroup, '不应生成自建节点手动选择组');
     h.assertEqual(r.customProxies.length, 0);
     h.assertEqual(r.customProxyNames.length, 0);
   });
@@ -127,6 +128,7 @@ function runUnitTests(h, api) {
   h.test('未启用链式代理：不添加 dialer-proxy', () => {
     const r = api.buildCustomGroup([], custom('自建独享'));
     h.assert(!('dialer-proxy' in r.customProxies[0]), '未启用链式代理时不应添加 dialer-proxy');
+    h.assertEqual(r.customSelectGroup, null, '关闭链式代理时自建节点组由 customNodeGroup 承担');
   });
   h.test('链式代理启用但未配置自定义节点 → 不生成自定义节点组且不抛错', () =>
     withOptions(api, { 链式代理: true }, () =>
@@ -182,6 +184,8 @@ function runUnitTests(h, api) {
       h.assertEqual(built.customNodeGroup.name, '链式落地');
       h.assert(!('dialer-proxy' in built.customProxies[0]), '模式 2 不应给自定义节点强制加 dialer-proxy');
       h.assertEqual(built.landingCustomProxies[0]['dialer-proxy'], '链式策略');
+      h.assertEqual(built.customSelectGroup.name, '自建节点');
+      h.assertDeep(built.customSelectGroup.proxies, built.customProxyNames);
     }),
   );
   h.test('模式 1 拆分：落地节点指向链式前置，不生成中转副本', () =>
@@ -232,6 +236,8 @@ function runUnitTests(h, api) {
       h.assertEqual(built.customNodeGroup.name, '链式落地');
       h.assertEqual(built.customProxies[0]['dialer-proxy'], '链式前置');
       h.assertEqual(built.landingCustomProxies[0]['dialer-proxy'], '链式策略');
+      h.assertEqual(built.customSelectGroup.name, '自建节点');
+      h.assertDeep(built.customSelectGroup.proxies, built.customProxyNames);
     }),
   );
 
