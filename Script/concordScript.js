@@ -75,7 +75,7 @@ const ruleOptionsEnable = {
   屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
-  链式代理: true, // 是否启用链式代理（所有策略组前置“链式中转”，中转组内选“直连”可关闭）
+  链式代理: true, // 链式代理模式：1/true=中转前置，2=末尾链式落地，3=两者（false/0 关闭）
 };
 
 // 定义前置规则
@@ -119,6 +119,17 @@ const customProxyConfigs = [];
 
 // 链式代理启用时，自定义节点的 dialer-proxy 引用目标
 const dialerProxyName = '链式中转';
+
+/**
+ * 读取链式代理模式：1/true=中转前置，2=末尾链式落地，3=两者，其余=关闭
+ */
+function getChainProxyMode() {
+  const raw = ruleOptionsEnable.链式代理;
+  if (raw === true || raw === 1) return 1;
+  if (raw === 2) return 2;
+  if (raw === 3) return 3;
+  return 0;
+}
 
 // 定义全局排除节点的正则表达式，用于排除非地区节点
 const excludeFilter =
@@ -1123,7 +1134,9 @@ function buildNodeGroups(filteredProxies, customProxies) {
  * @param {object[]} [customProxyList=customProxyConfigs] 自定义节点配置列表，默认取脚本顶部的静态配置
  */
 function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {
-  const chainEnabled = ruleOptionsEnable.链式代理;
+  const chainMode = getChainProxyMode();
+  const chainEnabled = chainMode > 0;
+  const chainRelayEnabled = chainMode === 1 || chainMode === 3;
 
   const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
 
@@ -1144,7 +1157,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     usedNames.add(name);
 
     let customProxy = name === normalized.name ? normalized : { ...normalized, name };
-    if (chainEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
+    if (chainRelayEnabled && customProxy['dialer-proxy'] !== dialerProxyName) {
       customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
     }
     customProxies.push(customProxy);
@@ -1178,7 +1191,8 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
 function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo) {
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
   const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
-  const chainEnabled = ruleOptionsEnable.链式代理;
+  const chainMode = getChainProxyMode();
+  const chainEnabled = chainMode === 1 || chainMode === 3;
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
 
   const functionalGroups = [];
@@ -1358,7 +1372,8 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
  * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
  */
 function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups) {
-  if (!ruleOptionsEnable.链式代理) return;
+  const chainMode = getChainProxyMode();
+  if (chainMode === 0) return;
 
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
   const baseGroupNames = new Set(baseGroups.map((g) => g.name));
@@ -1369,7 +1384,9 @@ function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGr
         ...generatedNodeGroups.filter((g) => g.type === 'select'),
       ];
 
-  for (const group of proxyGroups) group['dialer-proxy'] = dialerProxyName;
+  if (chainMode === 1 || chainMode === 3) {
+    for (const group of proxyGroups) group['dialer-proxy'] = dialerProxyName;
+  }
   const landingGroupNames = minimalModeEnabled ? ['默认代理'] : ['默认代理', ...proxyGroups.map((g) => g.name)];
   if (customNodeGroup) customNodeGroup.proxies = [...customProxyNames, ...landingGroupNames];
 }
@@ -2464,6 +2481,12 @@ function main(config) {
   } = buildFunctionalGroups(filteredProxies, generatedNodeGroups, { customProxyNames, customNodeGroup });
 
   applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups);
+  const chainMode = getChainProxyMode();
+  const chainLandingLast = chainMode === 2 || chainMode === 3;
+  if (chainLandingLast && customNodeGroup) {
+    globalGroup.proxies = globalGroup.proxies.filter((name) => name !== customNodeGroup.name);
+    globalGroup.proxies.push(customNodeGroup.name);
+  }
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies);
 
@@ -2521,10 +2544,11 @@ function main(config) {
   newConfig['proxy-groups'] = [
     globalGroup,
     ...functionalGroups,
-    ...(customNodeGroup ? [customNodeGroup] : []),
+    ...(customNodeGroup && !chainLandingLast ? [customNodeGroup] : []),
     ...(chainGroup ? [chainGroup] : []),
     directGroup,
     ...generatedNodeGroups,
+    ...(customNodeGroup && chainLandingLast ? [customNodeGroup] : []),
   ];
   newConfig['rule-providers'] = finalRuleProviders;
 

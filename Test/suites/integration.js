@@ -1544,6 +1544,66 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     h.assert(!groupByName(out['proxy-groups'], '链式落地'), '无自定义节点时不应生成链式落地组');
   });
 
+  h.test('链式代理模式 1/2/3：中转前置、末尾链式落地及组合', () => {
+    const customApi = loadScript(
+      scriptFile,
+      (code) =>
+        code.replace(
+          'const customProxyConfigs = [];',
+          `const customProxyConfigs = [
+            { name: '自建-落地-02', type: 'ss', server: 'custom-mode.example.com', port: 443, cipher: 'aes-256-gcm', password: 'x' },
+          ];`,
+        ),
+    );
+    const runWith = (mode) => {
+      customApi.ruleOptionsEnable.链式代理 = mode;
+      return customApi.main(fx.typicalSubscription());
+    };
+    const customProxy = (out) => out.proxies.find((p) => p.server === 'custom-mode.example.com');
+
+    for (const mode of [true, 1]) {
+      const out = runWith(mode);
+      const groups = out['proxy-groups'];
+      h.assert(groupByName(groups, '链式中转'), '模式1应生成链式中转');
+      h.assertEqual(groupByName(groups, '手动选择')['dialer-proxy'], '链式中转', '模式1应前置中转');
+      h.assertEqual(customProxy(out)['dialer-proxy'], '链式中转', '模式1自定义节点应经链式中转');
+      h.assert(groups[groups.length - 1].name !== '链式落地', '模式1链式落地不应排在最后');
+    }
+
+    const mode2 = runWith(2);
+    const groups2 = mode2['proxy-groups'];
+    h.assert(!groupByName(groups2, '链式中转'), '模式2不应生成链式中转');
+    h.assert(!('dialer-proxy' in groupByName(groups2, '手动选择')), '模式2不应前置中转');
+    h.assert(!('dialer-proxy' in customProxy(mode2)), '模式2自定义节点不应设置 dialer-proxy');
+    h.assertEqual(groups2[groups2.length - 1].name, '链式落地', '模式2链式落地应排在所有分组最后');
+    h.assertEqual(
+      groupByName(groups2, 'GLOBAL').proxies.slice(-1)[0],
+      '链式落地',
+      '模式2 GLOBAL 成员末尾应为链式落地',
+    );
+    h.assert(groupByName(groups2, '链式落地').proxies.includes('手动选择'), '模式2链式落地应含策略组');
+
+    const mode3 = runWith(3);
+    const groups3 = mode3['proxy-groups'];
+    h.assert(groupByName(groups3, '链式中转'), '模式3应生成链式中转');
+    h.assertEqual(groupByName(groups3, '手动选择')['dialer-proxy'], '链式中转', '模式3应前置中转');
+    h.assertEqual(customProxy(mode3)['dialer-proxy'], '链式中转', '模式3自定义节点应经链式中转');
+    h.assertEqual(groups3[groups3.length - 1].name, '链式落地', '模式3链式落地应排在所有分组最后');
+    h.assertEqual(
+      groupByName(groups3, 'GLOBAL').proxies.slice(-1)[0],
+      '链式落地',
+      '模式3 GLOBAL 成员末尾应为链式落地',
+    );
+
+    for (const mode of [false, 0]) {
+      const out = runWith(mode);
+      const groups = out['proxy-groups'];
+      h.assert(!groupByName(groups, '链式中转'), '关闭时不应生成链式中转');
+      h.assert(!groupByName(groups, '链式落地'), '关闭时不应生成链式落地');
+      h.assert(groupByName(groups, '自建节点'), '关闭时应生成自建节点组');
+    }
+  });
+
   // ---------------- 异常场景 ----------------
   h.section('集成测试 · 异常场景');
   h.test('无有效节点（空列表 / 全部可过滤）→ 抛错', () => {
