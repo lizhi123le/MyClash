@@ -1172,10 +1172,11 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
   const chainMode = getChainProxyMode();
   const chainEnabled = chainMode > 0;
   const chainRelayEnabled = chainMode === 1 || chainMode === 3;
+  const chainLandingEnabled = chainMode === 2 || chainMode === 3;
 
   const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
 
-  if (!nodeConfigs.length) {
+  if (!nodeConfigs.length && !chainLandingEnabled) {
     return { customProxies: [], customProxyNames: [], customNodeGroup: null };
   }
 
@@ -1383,14 +1384,21 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
 }
 
 /**
- * 链式代理启用时，将已启用的落地策略组加入“链式落地”，并为其设置 dialer-proxy
+ * 链式代理启用时，让“链式落地”包含所有节点与“直连”，并为已启用的落地策略组设置 dialer-proxy
  *
  * @param {object} customNodeGroup “链式落地”自定义节点组
  * @param {string[]} customProxyNames 自定义节点名称列表
+ * @param {string[]} filteredProxyNames 订阅节点名称列表
  * @param {object[]} functionalGroups 基础与分流策略组
  * @param {object[]} generatedNodeGroups 地区/倍率/家宽等节点策略组
  */
-function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups) {
+function applyChainLandingGroups(
+  customNodeGroup,
+  customProxyNames,
+  filteredProxyNames,
+  functionalGroups,
+  generatedNodeGroups,
+) {
   const chainMode = getChainProxyMode();
   if (chainMode === 0) return;
 
@@ -1406,8 +1414,7 @@ function applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGr
   if (chainMode === 1 || chainMode === 3) {
     for (const group of proxyGroups) group['dialer-proxy'] = dialerProxyName;
   }
-  const landingGroupNames = minimalModeEnabled ? ['默认代理'] : ['默认代理', ...proxyGroups.map((g) => g.name)];
-  if (customNodeGroup) customNodeGroup.proxies = [...customProxyNames, ...landingGroupNames];
+  if (customNodeGroup) customNodeGroup.proxies = [...filteredProxyNames, ...customProxyNames, '直连'];
 }
 
 // ---dns和hosts相关处理---
@@ -2499,7 +2506,13 @@ function main(config) {
     directGroup,
   } = buildFunctionalGroups(filteredProxies, generatedNodeGroups, { customProxyNames, customNodeGroup });
 
-  applyChainLandingGroups(customNodeGroup, customProxyNames, functionalGroups, generatedNodeGroups);
+  applyChainLandingGroups(
+    customNodeGroup,
+    customProxyNames,
+    filteredProxies.map((p) => p.name),
+    functionalGroups,
+    generatedNodeGroups,
+  );
   const chainMode = getChainProxyMode();
   const chainLandingLast = chainMode === 2 || chainMode === 3;
   if (chainLandingLast && customNodeGroup) {
