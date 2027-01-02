@@ -1533,9 +1533,9 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
-  h.test('链式代理默认开启：无自定义节点也可生成，链式中转可选直连跳过链式', () => {
+  h.test('链式代理默认模式 3：无自定义节点也可生成，链式中转可选直连跳过链式', () => {
     const defaultApi = loadScript(scriptFile);
-    h.assertEqual(defaultApi.ruleOptionsEnable.链式代理, true, '链式代理应默认开启');
+    h.assertEqual(defaultApi.ruleOptionsEnable.链式代理, 3, '链式代理应默认为模式 3');
     const out = defaultApi.main(fx.typicalSubscription());
     const chain = groupByName(out['proxy-groups'], '链式中转');
     h.assert(chain, '默认应生成链式中转组');
