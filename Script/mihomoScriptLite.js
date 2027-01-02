@@ -49,7 +49,7 @@ const ruleOptionsEnable = {
   屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
-  链式代理: 2, // 链式代理模式：1/true=中转前置，2=中转前置+订阅路由策略+链式落地（三跳）（false/0 或其余值关闭）
+  链式代理: 1, // 链式代理模式：1/true=中转前置，2=中转前置+路由策略+链式落地（三跳）（false/0 或其余值关闭）
 };
 
 // 定义前置规则
@@ -93,11 +93,11 @@ const customProxyConfigs = [];
 
 // 链式代理启用时，自定义节点的 dialer-proxy 引用目标
 const dialerProxyName = '链式中转';
-// 模式 2 中间层的策略组与策略副本前缀：落地节点 →“订阅路由策略”→ 链式中转
-const routingPolicyName = '订阅路由策略';
+// 模式 2 中间层的策略组与策略副本前缀：落地节点 →“路由策略”→ 链式中转
+const routingPolicyName = '路由策略';
 
 /**
- * 读取链式代理模式：1/true=中转前置，2=中转前置+订阅路由策略+链式落地（三跳），其余=关闭
+ * 读取链式代理模式：1/true=中转前置，2=中转前置+路由策略+链式落地（三跳），其余=关闭
  */
 function getChainProxyMode() {
   const raw = ruleOptionsEnable.链式代理;
@@ -768,11 +768,10 @@ function buildNodeGroups(filteredProxies, customProxies) {
 function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs) {
   const chainMode = getChainProxyMode();
   const chainEnabled = chainMode > 0;
-  const chainLandingEnabled = chainMode === 2;
 
   const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
 
-  if (!nodeConfigs.length && !chainLandingEnabled) {
+  if (!nodeConfigs.length) {
     return { customProxies: [], customProxyNames: [], customNodeGroup: null };
   }
 
@@ -800,7 +799,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
 
   const customNodeGroup = {
     ...selectBaseOption,
-    name: chainEnabled ? '链式落地' : '自建节点',
+    name: chainMode === 1 ? '链式落地' : '自建节点',
     proxies: customProxyNames,
     icon: `${iconBaseUrl}Server.svg`,
   };
@@ -981,7 +980,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
 }
 
 /**
- * 链式代理启用时，让“链式落地”包含所有订阅节点、自定义节点与“直连”
+ * 模式 1 启用时，让“链式落地”包含所有订阅节点、自定义节点与“直连”
  *
  * @param {object} customNodeGroup “链式落地”自定义节点组
  * @param {string[]} customProxyNames 自定义节点名称列表
@@ -989,7 +988,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
  */
 function applyChainLandingGroups(customNodeGroup, customProxyNames, filteredProxyNames) {
   const chainMode = getChainProxyMode();
-  if (chainMode === 0) return;
+  if (chainMode !== 1) return;
 
   if (customNodeGroup) customNodeGroup.proxies = [...filteredProxyNames, ...customProxyNames, '直连'];
 }
@@ -997,7 +996,7 @@ function applyChainLandingGroups(customNodeGroup, customProxyNames, filteredProx
 /**
  * 链式代理模式下拆分订阅节点：
  * - 模式 1：落地节点保留原名并指向“链式中转”，仅生成“中转-”副本供“链式中转”选择
- * - 模式 2：落地节点指向“订阅路由策略”，生成指向“链式中转”的“策略-”中间副本与“中转-”副本
+ * - 模式 2：落地节点指向“路由策略”，生成指向“链式中转”的“策略-”中间副本与“中转-”副本
  *   “中转-”副本不改写 dialer-proxy，避免各层选中自己导致递归
  *
  * @param {object[]} mappedProxies hosts 改写后的订阅节点
@@ -2154,11 +2153,6 @@ function main(config) {
 
   applyChainLandingGroups(customNodeGroup, customProxyNames, filteredProxies.map((p) => p.name));
   const chainMode = getChainProxyMode();
-  const chainLandingLast = chainMode === 2;
-  if (chainLandingLast && customNodeGroup) {
-    globalGroup.proxies = globalGroup.proxies.filter((name) => name !== customNodeGroup.name);
-    globalGroup.proxies.push(customNodeGroup.name);
-  }
 
   let policyGroup = null;
   if (chainMode === 2) {
@@ -2232,12 +2226,11 @@ function main(config) {
   newConfig['proxy-groups'] = [
     globalGroup,
     ...functionalGroups,
-    ...(customNodeGroup && !chainLandingLast ? [customNodeGroup] : []),
+    ...(customNodeGroup ? [customNodeGroup] : []),
     ...(chainGroup ? [chainGroup] : []),
     ...(policyGroup ? [policyGroup] : []),
     directGroup,
     ...generatedNodeGroups,
-    ...(customNodeGroup && chainLandingLast ? [customNodeGroup] : []),
   ];
   newConfig['rule-providers'] = finalRuleProviders;
 
