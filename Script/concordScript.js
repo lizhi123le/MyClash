@@ -1215,6 +1215,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
           ...selectBaseOption,
           name: dialerProxyName,
           proxies: [...relayProxyNames, '直连'],
+          'default-selected': '直连',
           icon: `${iconBaseUrl}Bypass.svg`,
         }
       : null;

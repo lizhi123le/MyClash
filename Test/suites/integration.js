@@ -1524,6 +1524,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       const chain = groupByName(groups, '链式前置');
       h.assert(chain, '应生成链式前置组');
       h.assertEqual(chain.type, 'select');
+      h.assertEqual(chain['default-selected'], '直连', '链式前置应默认选择直连');
       h.assert(relayNodes.length > 0, '应生成前置副本');
       h.assertDeep(
         [...chain.proxies].sort(),
@@ -1662,6 +1663,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     const chain = groupByName(groups, '链式前置');
     h.assert(chain, '默认应生成链式前置组');
     h.assert(chain.proxies.includes('直连'), '链式前置应含直连选项');
+    h.assertEqual(chain['default-selected'], '直连', '链式前置应默认选择直连');
     h.assert(!groupByName(groups, '链式中转'), '默认模式 1 不应生成链式中转组');
     h.assert(!groupByName(groups, '链式落地'), '无自定义节点时模式 1 不应生成链式落地组');
     assertNoGroupDialerProxy(groups);
@@ -1683,6 +1685,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       const chain2 = groupByName(groups2, '链式前置');
       h.assert(chain2, '模式2应生成链式前置组');
       h.assert(chain2.proxies.includes('直连'), '链式前置应含直连选项');
+      h.assertEqual(chain2['default-selected'], '直连', '链式前置应默认选择直连');
       assertNoGroupDialerProxy(groups2);
       assertLandingDialsThroughChain(out2);
       const relayNodes2 = relayNodesOf(out2);
