@@ -75,7 +75,7 @@ const ruleOptionsEnable = {
   屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
-  链式代理: 1, // 链式代理模式：1/true=链式前置，2=链式前置+链式中转+链式落地（三跳）（false/0 或其余值关闭）
+  链式代理: 2, // 链式代理模式：1/true=链式前置，2=链式策略→链式落地（默认），3=链式前置→链式策略→链式落地（false/0 或其余值关闭）
 };
 
 // 定义前置规则
@@ -119,16 +119,19 @@ const customProxyConfigs = [];
 
 // 链式代理启用时，自定义节点的 dialer-proxy 引用目标
 const dialerProxyName = '链式前置';
-// 模式 2 中间层的策略组与中转副本前缀：落地节点 →“链式中转”→ 链式前置
-const routingPolicyName = '链式中转';
+// 模式 2/3 的链式策略选点组与链式落地组
+// FlClash 不识别策略组级 dialer-proxy，链式关系一律落在节点级
+const subscriptionPolicyName = '链式策略';
+const chainLandingName = '链式落地';
 
 /**
- * 读取链式代理模式：1/true=链式前置，2=链式前置+链式中转+链式落地（三跳），其余=关闭
+ * 读取链式代理模式：1/true=链式前置，2=链式策略→链式落地，3=链式前置→链式策略→链式落地，其余=关闭
  */
 function getChainProxyMode() {
   const raw = ruleOptionsEnable.链式代理;
   if (raw === true || raw === 1) return 1;
   if (raw === 2) return 2;
+  if (raw === 3) return 3;
   return 0;
 }
 
@@ -1141,7 +1144,27 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
   const nodeConfigs = customProxyList.filter((item) => typeof item === 'object' && item !== null);
 
   if (!nodeConfigs.length) {
-    return { customProxies: [], customProxyNames: [], customNodeGroup: null };
+    if (chainMode === 2 || chainMode === 3) {
+      return {
+        customProxies: [],
+        customProxyNames: [],
+        landingCustomProxies: [],
+        landingCustomProxyNames: [],
+        customNodeGroup: {
+          ...selectBaseOption,
+          name: chainLandingName,
+          proxies: [],
+          icon: `${iconBaseUrl}Server.svg`,
+        },
+      };
+    }
+    return {
+      customProxies: [],
+      customProxyNames: [],
+      landingCustomProxies: [],
+      landingCustomProxyNames: [],
+      customNodeGroup: null,
+    };
   }
 
   const usedNames = new Set(filteredProxies.map((p) => p.name));
@@ -1157,18 +1180,28 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     usedNames.add(name);
 
     let customProxy = name === normalized.name ? normalized : { ...normalized, name };
-    const chainDialerName = chainMode === 1 ? dialerProxyName : routingPolicyName;
-    if (chainEnabled && customProxy['dialer-proxy'] !== chainDialerName) {
-      customProxy = { ...customProxy, 'dialer-proxy': chainDialerName };
+    if (chainMode === 1 || chainMode === 3) {
+      customProxy = { ...customProxy, 'dialer-proxy': dialerProxyName };
     }
     customProxies.push(customProxy);
   }
 
   const customProxyNames = customProxies.map((p) => p.name);
 
+  const landingCustomProxies =
+    chainMode === 2 || chainMode === 3
+      ? customProxies.map((proxy) => {
+          let name = `落地-${proxy.name}`;
+          while (usedNames.has(name)) name = `落地-${name}`;
+          usedNames.add(name);
+          return { ...proxy, name, 'dialer-proxy': subscriptionPolicyName };
+        })
+      : [];
+  const landingCustomProxyNames = landingCustomProxies.map((p) => p.name);
+
   const customNodeGroup = {
     ...selectBaseOption,
-    name: chainMode === 1 ? '链式落地' : '自建节点',
+    name: chainEnabled ? chainLandingName : '自建节点',
     proxies: customProxyNames,
     icon: `${iconBaseUrl}Server.svg`,
   };
@@ -1176,6 +1209,8 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
   return {
     customProxies,
     customProxyNames,
+    landingCustomProxies,
+    landingCustomProxyNames,
     customNodeGroup,
   };
 }
@@ -1193,7 +1228,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
   const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
   const chainMode = getChainProxyMode();
-  const chainEnabled = chainMode > 0;
+  const chainEnabled = chainMode === 1 || chainMode === 3;
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
 
   const functionalGroups = [];
@@ -1208,6 +1243,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const selectNodeGroupNames = generatedNodeGroups.filter((g) => g.type === 'select').map((g) => g.name);
   const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
   const customNodeGroupNames = customNodeGroup ? [customNodeGroup.name] : [];
+  const policyCustomGroupNames = chainMode === 2 || chainMode === 3 ? [] : customNodeGroupNames;
 
   const chainGroup =
     chainEnabled
@@ -1290,7 +1326,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   functionalGroups.push({
     ...selectBaseOption,
     name: '默认代理',
-    proxies: [...selectNodeGroupNames, ...baseGroupNames, ...customNodeGroupNames],
+    proxies: [...selectNodeGroupNames, ...baseGroupNames, ...policyCustomGroupNames],
     icon: `${iconBaseUrl}Proxy.svg`,
   });
 
@@ -1307,7 +1343,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
         ? ['REJECT', 'REJECT-DROP', 'PASS']
         : [
             '默认代理',
-            ...customNodeGroupNames,
+            ...policyCustomGroupNames,
             ...baseGroupNames,
             ...selectNodeGroupNames,
             ...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),
@@ -1366,27 +1402,25 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
 }
 
 /**
- * 模式 1 启用时，让“链式落地”包含所有订阅节点、自定义节点与“直连”
+ * 设置“链式落地”组成员：模式 1 用落地节点原名，模式 2/3 用指向“链式策略”的落地副本
  *
- * @param {object} customNodeGroup “链式落地”自定义节点组
- * @param {string[]} customProxyNames 自定义节点名称列表
- * @param {string[]} filteredProxyNames 订阅节点名称列表
+ * @param {object} customNodeGroup “链式落地”组
+ * @param {string[]} landingProxyNames 落地节点名称列表
  */
-function applyChainLandingGroups(customNodeGroup, customProxyNames, filteredProxyNames) {
-  const chainMode = getChainProxyMode();
-  if (chainMode !== 1) return;
-
-  if (customNodeGroup) customNodeGroup.proxies = [...filteredProxyNames, ...customProxyNames, '直连'];
+function applyChainLandingGroups(customNodeGroup, landingProxyNames) {
+  if (customNodeGroup) customNodeGroup.proxies = landingProxyNames;
 }
 
 /**
- * 链式代理模式下拆分订阅节点：
- * - 模式 1：落地节点保留原名并指向“链式前置”，仅生成“前置-”副本供“链式前置”选择
- * - 模式 2：落地节点指向“链式中转”，生成指向“链式前置”的“中转-”中间副本与“前置-”副本
+ * 链式代理模式下拆分订阅节点（仅用节点级 dialer-proxy，策略组的 dialer-proxy 不生效）：
+ * - 模式 1：落地节点指向“链式前置”，仅生成“前置-”副本供“链式前置”选择
+ * - 模式 2：落地节点保持原名，生成指向“链式策略”的“落地-”副本供“链式落地”选择
+ * - 模式 3：落地节点指向“链式前置”，生成“前置-”副本供“链式前置”选择，
+ *   另生成指向“链式策略”的“落地-”副本供“链式落地”选择
  *   “前置-”副本不改写 dialer-proxy，避免各层选中自己导致递归
  *
  * @param {object[]} mappedProxies hosts 改写后的订阅节点
- * @param {string[]} reservedNames 不可与前置/中转副本重名的名称（自定义节点、内置直连节点）
+ * @param {string[]} reservedNames 不可与副本重名的名称（自定义节点、内置直连节点）
  */
 function buildChainProxies(mappedProxies, reservedNames = []) {
   const chainMode = getChainProxyMode();
@@ -1402,41 +1436,39 @@ function buildChainProxies(mappedProxies, reservedNames = []) {
 
   const usedNames = new Set([...mappedProxies.map((proxy) => proxy.name), ...reservedNames]);
   const relayNameMap = new Map();
-  for (const proxy of mappedProxies) {
-    let name = `前置-${proxy.name}`;
-    while (usedNames.has(name)) name = `前置-${name}`;
-    usedNames.add(name);
-    relayNameMap.set(proxy.name, name);
-  }
-
-  const policyNameMap = new Map();
-  if (chainMode === 2) {
+  if (chainMode === 1 || chainMode === 3) {
     for (const proxy of mappedProxies) {
-      let name = `中转-${proxy.name}`;
-      while (usedNames.has(name)) name = `中转-${name}`;
+      let name = `前置-${proxy.name}`;
+      while (usedNames.has(name)) name = `前置-${name}`;
       usedNames.add(name);
-      policyNameMap.set(proxy.name, name);
+      relayNameMap.set(proxy.name, name);
     }
   }
 
-  const landingDialerName = chainMode === 1 ? dialerProxyName : routingPolicyName;
-  const landingProxies = mappedProxies.map((proxy) => ({ ...proxy, 'dialer-proxy': landingDialerName }));
-  const relayProxies = mappedProxies.map((proxy) => {
-    const relayProxy = { ...proxy, name: relayNameMap.get(proxy.name) };
-    if (relayProxy['dialer-proxy']) {
-      const target = relayNameMap.get(relayProxy['dialer-proxy']);
-      if (target) relayProxy['dialer-proxy'] = target;
-      else delete relayProxy['dialer-proxy'];
-    }
-    return relayProxy;
-  });
-  const policyProxies =
+  const landingProxies =
+    chainMode === 1 || chainMode === 3
+      ? mappedProxies.map((proxy) => ({ ...proxy, 'dialer-proxy': dialerProxyName }))
+      : mappedProxies;
+  const relayProxies =
     chainMode === 2
-      ? mappedProxies.map((proxy) => ({
-          ...proxy,
-          name: policyNameMap.get(proxy.name),
-          'dialer-proxy': dialerProxyName,
-        }))
+      ? []
+      : mappedProxies.map((proxy) => {
+          const relayProxy = { ...proxy, name: relayNameMap.get(proxy.name) };
+          if (relayProxy['dialer-proxy']) {
+            const target = relayNameMap.get(relayProxy['dialer-proxy']);
+            if (target) relayProxy['dialer-proxy'] = target;
+            else delete relayProxy['dialer-proxy'];
+          }
+          return relayProxy;
+        });
+  const policyProxies =
+    chainMode === 2 || chainMode === 3
+      ? mappedProxies.map((proxy) => {
+          let name = `落地-${proxy.name}`;
+          while (usedNames.has(name)) name = `落地-${name}`;
+          usedNames.add(name);
+          return { ...proxy, name, 'dialer-proxy': subscriptionPolicyName };
+        })
       : [];
 
   return {
@@ -2520,15 +2552,18 @@ function main(config) {
 
   const filteredProxies = filterAndNormalizeProxies(config);
 
-  const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
+  const { customProxies, customProxyNames, landingCustomProxies, landingCustomProxyNames, customNodeGroup } =
+    buildCustomGroup(filteredProxies);
 
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
     : buildNodeGroups(filteredProxies, customProxies);
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies);
-  const { landingProxies, relayProxies, policyProxies, relayProxyNames, policyProxyNames } =
-    buildChainProxies(mappedProxies, [...customProxyNames, ...directProxies.map((proxy) => proxy.name)]);
+  const { landingProxies, relayProxies, policyProxies, relayProxyNames, policyProxyNames } = buildChainProxies(
+    mappedProxies,
+    [...customProxyNames, ...landingCustomProxyNames, ...directProxies.map((proxy) => proxy.name)],
+  );
 
   const {
     globalGroup,
@@ -2545,25 +2580,32 @@ function main(config) {
     relayProxyNames,
   });
 
-  applyChainLandingGroups(customNodeGroup, customProxyNames, filteredProxies.map((p) => p.name));
   const chainMode = getChainProxyMode();
+  if (chainMode > 0) {
+    applyChainLandingGroups(
+      customNodeGroup,
+      chainMode === 1
+        ? [...filteredProxies.map((p) => p.name), ...customProxyNames]
+        : [...policyProxyNames, ...landingCustomProxyNames],
+    );
+  }
 
   let policyGroup = null;
-  if (chainMode === 2) {
+  if (chainMode === 2 || chainMode === 3) {
     policyGroup = {
       ...selectBaseOption,
-      name: routingPolicyName,
-      proxies: [...policyProxyNames, '直连'],
+      name: subscriptionPolicyName,
+      proxies: [...functionalGroups.map((g) => g.name), ...generatedNodeGroups.map((g) => g.name), '直连'],
+      'default-selected': '默认代理',
       icon: `${iconBaseUrl}Proxy.svg`,
     };
-    const directIndex = globalGroup.proxies.indexOf(directGroup.name);
-    globalGroup.proxies.splice(directIndex < 0 ? globalGroup.proxies.length : directIndex, 0, routingPolicyName);
+    globalGroup.proxies.push(subscriptionPolicyName);
   }
 
   newConfig['dns'] = dns;
   newConfig['hosts'] = hosts;
 
-  newConfig['rules'] = [
+  const rules = [
     ...priorityRules,
     ...prefixRules,
     ...(ruleOptionsEnable.屏蔽代理QUIC流量 ? blockForeignQuicRules : []),
@@ -2576,6 +2618,28 @@ function main(config) {
     // 当代理 UDP 流量没有匹配上支持 UDP 的节点时，会继续往 MATCH 后面匹配，内核默认行为是 DIRECT，此处做拒绝处理
     'NETWORK,UDP,REJECT',
   ];
+  if (chainMode === 2 || chainMode === 3) {
+    const proxyGroupNames = new Set([
+      ...functionalGroups.map((g) => g.name),
+      ...generatedNodeGroups.map((g) => g.name),
+      customNodeGroup.name,
+    ]);
+    const rejectGroupNames = new Set(
+      functionalGroups
+        .filter((g) => g.proxies.every((p) => p === 'REJECT' || p === 'REJECT-DROP' || p === 'PASS'))
+        .map((g) => g.name),
+    );
+    const directTargets = new Set(['直连', 'DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', chainLandingName]);
+    for (let i = 0; i < rules.length; i++) {
+      const parts = rules[i].split(',');
+      const target = parts[parts.length - 1];
+      if (proxyGroupNames.has(target) && !rejectGroupNames.has(target) && !directTargets.has(target)) {
+        parts[parts.length - 1] = chainLandingName;
+        rules[i] = parts.join(',');
+      }
+    }
+  }
+  newConfig['rules'] = rules;
 
   newConfig['mixed-port'] = 7890;
   newConfig['allow-lan'] = true;
@@ -2610,15 +2674,23 @@ function main(config) {
     'dns-hijack': ['any:53', 'tcp://any:53'],
   };
 
-  newConfig['proxies'] = [...landingProxies, ...relayProxies, ...policyProxies, ...customProxies, ...directProxies];
+  newConfig['proxies'] = [
+    ...landingProxies,
+    ...relayProxies,
+    ...policyProxies,
+    ...customProxies,
+    ...landingCustomProxies,
+    ...directProxies,
+  ];
   newConfig['proxy-groups'] = [
     globalGroup,
     ...functionalGroups,
-    ...(customNodeGroup ? [customNodeGroup] : []),
+    ...(customNodeGroup && chainMode === 0 ? [customNodeGroup] : []),
     ...(chainGroup ? [chainGroup] : []),
     ...(policyGroup ? [policyGroup] : []),
     directGroup,
     ...generatedNodeGroups,
+    ...(customNodeGroup && chainMode > 0 ? [customNodeGroup] : []),
   ];
   newConfig['rule-providers'] = finalRuleProviders;
 
