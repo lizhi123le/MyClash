@@ -134,6 +134,56 @@ function runUnitTests(h, api) {
     ),
   );
 
+  h.section('单元测试 · buildChainProxies（落地/中转节点拆分）');
+  const mkChainProxy = (name, extra = {}) => ({
+    name,
+    type: 'ss',
+    server: 'x.example.com',
+    port: 443,
+    cipher: 'aes-256-gcm',
+    password: 'x',
+    ...extra,
+  });
+  h.test('模式 2 不拆分：节点原样保留，不添加 dialer-proxy', () =>
+    withOptions(api, { 链式代理: 2 }, () => {
+      const input = [mkChainProxy('A', { 'dialer-proxy': 'B' }), mkChainProxy('B')];
+      const r = api.buildChainProxies(input, []);
+      h.assertEqual(r.landingProxies, input);
+      h.assertEqual(r.relayProxies.length, 0);
+      h.assertEqual(r.landingProxies[0]['dialer-proxy'], 'B');
+    }),
+  );
+  h.test('模式 3 拆分：落地节点指向链式中转，中转副本避开重名且不改指链式中转', () =>
+    withOptions(api, { 链式代理: 3 }, () => {
+      const input = [mkChainProxy('A', { 'dialer-proxy': 'B' }), mkChainProxy('B')];
+      const r = api.buildChainProxies(input, ['中转-A']);
+      h.assertDeep(
+        r.landingProxies.map((p) => p.name),
+        ['A', 'B'],
+        '落地节点应保留原名',
+      );
+      h.assert(
+        r.landingProxies.every((p) => p['dialer-proxy'] === '链式中转'),
+        '落地节点应统一指向链式中转',
+      );
+      h.assertDeep(
+        r.relayProxies.map((p) => p.name),
+        ['中转-中转-A', '中转-B'],
+        '中转副本应加前缀并避开已占用名称',
+      );
+      h.assertEqual(
+        r.relayProxies[0]['dialer-proxy'],
+        '中转-B',
+        '中转副本的原生 dialer-proxy 应改写为对应中转副本',
+      );
+      h.assert(!('dialer-proxy' in r.relayProxies[1]), '无原生引用的中转副本不应带 dialer-proxy');
+      h.assert(
+        !r.relayProxies.some((p) => p['dialer-proxy'] === '链式中转'),
+        '中转副本不应指向链式中转',
+      );
+    }),
+  );
+
   h.section('单元测试 · fixDialerProxy（dialer-proxy 引用修复）');
   const renameMap = new Map([['旧名', '新名']]);
   const normalizedProxyNames = new Set(['新名', '存活名']);
