@@ -47,7 +47,7 @@ const ruleOptionsEnable = {
   屏蔽代理QUIC流量: false, // 是否屏蔽非国内目标的 QUIC 流量
   代理IPV4优先: false, // 是否将订阅节点统一为 IPv4 优先（与“代理IPV6优先”同时开启时不生效）
   代理IPV6优先: false, // 是否将订阅节点统一为 IPv6 优先（与“代理IPV4优先”同时开启时不生效）
-  链式代理: 1, // 链式代理模式：1/true=中转前置，2=中转前置+路由策略+链式落地（三跳）（false/0 或其余值关闭）
+  链式代理: 1, // 链式代理模式：1/true=链式前置，2=链式前置+链式中转+链式落地（三跳）（false/0 或其余值关闭）
 };
 
 // 定义前置规则
@@ -90,12 +90,12 @@ const prefixRules = [
 const customProxyConfigs = [];
 
 // 链式代理启用时，自定义节点的 dialer-proxy 引用目标
-const dialerProxyName = '链式中转';
-// 模式 2 中间层的策略组与策略副本前缀：落地节点 →“路由策略”→ 链式中转
-const routingPolicyName = '路由策略';
+const dialerProxyName = '链式前置';
+// 模式 2 中间层的策略组与中转副本前缀：落地节点 →“链式中转”→ 链式前置
+const routingPolicyName = '链式中转';
 
 /**
- * 读取链式代理模式：1/true=中转前置，2=中转前置+路由策略+链式落地（三跳），其余=关闭
+ * 读取链式代理模式：1/true=链式前置，2=链式前置+链式中转+链式落地（三跳），其余=关闭
  */
 function getChainProxyMode() {
   const raw = ruleOptionsEnable.链式代理;
@@ -1001,12 +1001,12 @@ function applyChainLandingGroups(customNodeGroup, customProxyNames, filteredProx
 
 /**
  * 链式代理模式下拆分订阅节点：
- * - 模式 1：落地节点保留原名并指向“链式中转”，仅生成“中转-”副本供“链式中转”选择
- * - 模式 2：落地节点指向“路由策略”，生成指向“链式中转”的“策略-”中间副本与“中转-”副本
- *   “中转-”副本不改写 dialer-proxy，避免各层选中自己导致递归
+ * - 模式 1：落地节点保留原名并指向“链式前置”，仅生成“前置-”副本供“链式前置”选择
+ * - 模式 2：落地节点指向“链式中转”，生成指向“链式前置”的“中转-”中间副本与“前置-”副本
+ *   “前置-”副本不改写 dialer-proxy，避免各层选中自己导致递归
  *
  * @param {object[]} mappedProxies hosts 改写后的订阅节点
- * @param {string[]} reservedNames 不可与中转/策略副本重名的名称（自定义节点、内置直连节点）
+ * @param {string[]} reservedNames 不可与前置/中转副本重名的名称（自定义节点、内置直连节点）
  */
 function buildChainProxies(mappedProxies, reservedNames = []) {
   const chainMode = getChainProxyMode();
@@ -1023,8 +1023,8 @@ function buildChainProxies(mappedProxies, reservedNames = []) {
   const usedNames = new Set([...mappedProxies.map((proxy) => proxy.name), ...reservedNames]);
   const relayNameMap = new Map();
   for (const proxy of mappedProxies) {
-    let name = `中转-${proxy.name}`;
-    while (usedNames.has(name)) name = `中转-${name}`;
+    let name = `前置-${proxy.name}`;
+    while (usedNames.has(name)) name = `前置-${name}`;
     usedNames.add(name);
     relayNameMap.set(proxy.name, name);
   }
@@ -1032,8 +1032,8 @@ function buildChainProxies(mappedProxies, reservedNames = []) {
   const policyNameMap = new Map();
   if (chainMode === 2) {
     for (const proxy of mappedProxies) {
-      let name = `策略-${proxy.name}`;
-      while (usedNames.has(name)) name = `策略-${name}`;
+      let name = `中转-${proxy.name}`;
+      while (usedNames.has(name)) name = `中转-${name}`;
       usedNames.add(name);
       policyNameMap.set(proxy.name, name);
     }

@@ -1394,22 +1394,22 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
   ];`;
 
   const landingNodesOf = (out) => {
-    const chain = groupByName(out['proxy-groups'], '链式中转');
+    const chain = groupByName(out['proxy-groups'], '链式前置');
     const relayNames = new Set(chain ? chain.proxies.filter((name) => name !== '直连') : []);
-    const policy = groupByName(out['proxy-groups'], '路由策略');
+    const policy = groupByName(out['proxy-groups'], '链式中转');
     const policyNames = new Set(policy ? policy.proxies.filter((name) => name !== '直连') : []);
     return out.proxies.filter(
       (p) => p.type !== 'direct' && !relayNames.has(p.name) && !policyNames.has(p.name),
     );
   };
   const relayNodesOf = (out) => {
-    const chain = groupByName(out['proxy-groups'], '链式中转');
+    const chain = groupByName(out['proxy-groups'], '链式前置');
     if (!chain) return [];
     const relayNames = new Set(chain.proxies.filter((name) => name !== '直连'));
     return out.proxies.filter((p) => relayNames.has(p.name));
   };
   const policyNodesOf = (out) => {
-    const policy = groupByName(out['proxy-groups'], '路由策略');
+    const policy = groupByName(out['proxy-groups'], '链式中转');
     if (!policy) return [];
     const policyNames = new Set(policy.proxies.filter((name) => name !== '直连'));
     return out.proxies.filter((p) => policyNames.has(p.name));
@@ -1418,8 +1418,8 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     for (const g of groups) h.assert(!('dialer-proxy' in g), '策略组 ' + g.name + ' 不应设置 dialer-proxy');
   };
   const assertLandingDialsThroughChain = (out) => {
-    const hasRelay = Boolean(groupByName(out['proxy-groups'], '链式中转'));
-    const landingDialerName = groupByName(out['proxy-groups'], '路由策略') ? '路由策略' : '链式中转';
+    const hasRelay = Boolean(groupByName(out['proxy-groups'], '链式前置'));
+    const landingDialerName = groupByName(out['proxy-groups'], '链式中转') ? '链式中转' : '链式前置';
     const policyNodes = policyNodesOf(out);
     const policyNames = new Set(policyNodes.map((p) => p.name));
     for (const p of landingNodesOf(out)) {
@@ -1431,20 +1431,20 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     }
     for (const p of policyNodes) {
       if (hasRelay) {
-        h.assertEqual(p['dialer-proxy'], '链式中转', '策略中间副本 ' + p.name + ' 应设置 dialer-proxy: 链式中转');
+        h.assertEqual(p['dialer-proxy'], '链式前置', '中转副本 ' + p.name + ' 应设置 dialer-proxy: 链式前置');
       } else {
         h.assert(
-          p['dialer-proxy'] !== '链式中转' &&
-            p['dialer-proxy'] !== '路由策略' &&
+          p['dialer-proxy'] !== '链式前置' &&
+            p['dialer-proxy'] !== '链式中转' &&
             (!p['dialer-proxy'] || policyNames.has(p['dialer-proxy'])),
-          '模式2策略中间副本 ' + p.name + ' 不应指向策略组',
+          '模式2中转副本 ' + p.name + ' 不应指向策略组',
         );
       }
     }
     for (const p of relayNodesOf(out)) {
       h.assert(
-        p['dialer-proxy'] !== '链式中转' && p['dialer-proxy'] !== '路由策略',
-        '中转副本 ' + p.name + ' 不应指向链式中转或路由策略',
+        p['dialer-proxy'] !== '链式前置' && p['dialer-proxy'] !== '链式中转',
+        '前置副本 ' + p.name + ' 不应指向链式前置或链式中转',
       );
     }
   };
@@ -1468,11 +1468,11 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       '🇭🇰 香港 01 | 中转',
       '未启用链式代理时订阅节点原生 dialer-proxy 应保持不变',
     );
-    h.assert(out.proxies.every((p) => p['dialer-proxy'] !== '链式中转'), '不应出现链式中转引用');
-    h.assert(!groupByName(out['proxy-groups'], '链式中转'), '不应生成链式中转组');
+    h.assert(out.proxies.every((p) => p['dialer-proxy'] !== '链式前置'), '不应出现链式前置引用');
+    h.assert(!groupByName(out['proxy-groups'], '链式前置'), '不应生成链式前置组');
   });
 
-  h.test('启用链式代理：生成链式中转组、自建- 前缀、强制 proxy 级 dialer-proxy', () => {
+  h.test('启用链式代理：生成链式前置组、自建- 前缀、强制 proxy 级 dialer-proxy', () => {
     const customApi = loadScript(scriptFile, (code) =>
       code.replace('const customProxyConfigs = [];', chainCustomInjection),
     );
@@ -1487,19 +1487,19 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       h.assert(n.includes('自建独享'), '未重名自定义节点保持原名');
       h.assertEqual(n.filter((x) => x === '🇭🇰 香港 01 | 中转').length, 1, '订阅落地节点仍应唯一保留');
 
-      // 自定义节点覆盖已有值，统一指向链式中转
+      // 自定义节点覆盖已有值，统一指向链式前置
       h.assertEqual(
         out.proxies.find((x) => x.name === '🇭🇰 自建-香港 01 | 中转')['dialer-proxy'],
-        '链式中转',
+        '链式前置',
         '已有 dialer-proxy 应被覆盖',
       );
       h.assertEqual(
         out.proxies.find((x) => x.name === '自建独享')['dialer-proxy'],
-        '链式中转',
+        '链式前置',
         '应为自定义节点添加 dialer-proxy',
       );
 
-      // 所有落地节点（订阅 + 自定义）都指向链式中转；所有策略组本身不带 dialer-proxy
+      // 所有落地节点（订阅 + 自定义）都指向链式前置；所有策略组本身不带 dialer-proxy
       assertLandingDialsThroughChain(out);
       assertNoGroupDialerProxy(groups);
       const landingNodes = landingNodesOf(out);
@@ -1520,44 +1520,44 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
         '链式落地应含所有落地节点与直连',
       );
 
-      // 链式中转组只含中转副本与“直连”，不含落地节点/自定义节点/其他策略组
-      const chain = groupByName(groups, '链式中转');
-      h.assert(chain, '应生成链式中转组');
+      // 链式前置组只含前置副本与“直连”，不含落地节点/自定义节点/其他策略组
+      const chain = groupByName(groups, '链式前置');
+      h.assert(chain, '应生成链式前置组');
       h.assertEqual(chain.type, 'select');
-      h.assert(relayNodes.length > 0, '应生成中转副本');
+      h.assert(relayNodes.length > 0, '应生成前置副本');
       h.assertDeep(
         [...chain.proxies].sort(),
         [...relayNodes.map((p) => p.name), '直连'].sort(),
-        '链式中转应含中转副本与直连',
+        '链式前置应含前置副本与直连',
       );
-      h.assert(!chain.proxies.some((name) => landingNodes.some((p) => p.name === name)), '链式中转不应含落地节点原名');
+      h.assert(!chain.proxies.some((name) => landingNodes.some((p) => p.name === name)), '链式前置不应含落地节点原名');
       for (const p of relayNodes) {
-        h.assertEqual(n.filter((x) => x === p.name).length, 1, '中转副本名称应唯一: ' + p.name);
+        h.assertEqual(n.filter((x) => x === p.name).length, 1, '前置副本名称应唯一: ' + p.name);
       }
       const allGroupNames = new Set(groups.map((g) => g.name));
       for (const x of chain.proxies) {
         if (x !== '直连') {
-          h.assert(!allGroupNames.has(x), '链式中转不应放入策略组 ' + x);
-          h.assert(relayNameSet.has(x), '链式中转成员应来自中转副本: ' + x);
+          h.assert(!allGroupNames.has(x), '链式前置不应放入策略组 ' + x);
+          h.assert(relayNameSet.has(x), '链式前置成员应来自前置副本: ' + x);
         }
       }
-      // 中转副本只应出现在“链式中转”里，不进入其他路由组
+      // 前置副本只应出现在“链式前置”里，不进入其他路由组
       for (const g of groups) {
-        if (g.name === '链式中转') continue;
+        if (g.name === '链式前置') continue;
         h.assert(
           !g.proxies.some((name) => relayNameSet.has(name)),
-          '策略组 ' + g.name + ' 不应包含中转副本',
+          '策略组 ' + g.name + ' 不应包含前置副本',
         );
       }
 
-      // 链式中转仅嵌套进 GLOBAL，不嵌套进其他任何策略组
+      // 链式前置仅嵌套进 GLOBAL，不嵌套进其他任何策略组
       const global = groupByName(groups, 'GLOBAL');
       for (const g of groups) {
-        if (g.name !== '链式中转') {
+        if (g.name !== '链式前置') {
           if (g.name === 'GLOBAL') {
-            h.assert(g.proxies.includes('链式中转'), 'GLOBAL 应包含链式中转');
+            h.assert(g.proxies.includes('链式前置'), 'GLOBAL 应包含链式前置');
           } else {
-            h.assert(!g.proxies.includes('链式中转'), '策略组 ' + g.name + ' 不应包含链式中转');
+            h.assert(!g.proxies.includes('链式前置'), '策略组 ' + g.name + ' 不应包含链式前置');
           }
         }
       }
@@ -1572,7 +1572,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
-  h.test('链式代理：落地节点统一指向链式中转，中转副本保留原生关系且不指向链式中转', () => {
+  h.test('链式代理：落地节点统一指向链式前置，前置副本保留原生关系且不指向链式前置', () => {
     const customApi = loadScript(
       scriptFile,
       (code) =>
@@ -1599,44 +1599,44 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
       );
       assertLandingDialsThroughChain(out);
       assertNoGroupDialerProxy(groups);
-      h.assertEqual(customNode['dialer-proxy'], '链式中转', '自定义落地节点应经链式中转中转');
+      h.assertEqual(customNode['dialer-proxy'], '链式前置', '自定义落地节点应经链式前置中转');
       h.assert(!('dialer-proxy' in landing), '链式落地本身不应设置 dialer-proxy');
-      h.assert(!('dialer-proxy' in groupByName(groups, '链式中转')), '链式中转本身不应设置 dialer-proxy');
+      h.assert(!('dialer-proxy' in groupByName(groups, '链式前置')), '链式前置本身不应设置 dialer-proxy');
 
-      // 每个订阅落地节点都有且只有一个中转副本；自定义节点没有中转副本
+      // 每个订阅落地节点都有且只有一个前置副本；自定义节点没有前置副本
       const customNameSet = new Set(
         out.proxies.filter((p) => p.server && /^custom/.test(p.server)).map((p) => p.name),
       );
       const subscriptionLanding = landingNodes.filter((p) => !customNameSet.has(p.name));
-      h.assertEqual(relayNodes.length, subscriptionLanding.length, '中转副本数量应等于订阅落地节点数量');
+      h.assertEqual(relayNodes.length, subscriptionLanding.length, '前置副本数量应等于订阅落地节点数量');
       for (const p of subscriptionLanding) {
-        h.assert(relayNameSet.has('中转-' + p.name), '应为订阅节点生成中转副本: ' + p.name);
+        h.assert(relayNameSet.has('前置-' + p.name), '应为订阅节点生成前置副本: ' + p.name);
       }
-      h.assert(!relayNameSet.has('中转-自建-落地-02'), '自定义节点不应生成中转副本');
+      h.assert(!relayNameSet.has('前置-自建-落地-02'), '自定义节点不应生成前置副本');
 
-      // 订阅原生 dialer-proxy 在中转副本上改写为中转副本；在落地节点上被链式中转覆盖
-      const relayBridge = relayNodes.find((p) => p.name === '中转-🇭🇰 香港 04');
-      h.assert(relayBridge, '原生带 dialer-proxy 的节点应生成中转副本');
+      // 订阅原生 dialer-proxy 在前置副本上改写为前置副本；在落地节点上被链式前置覆盖
+      const relayBridge = relayNodes.find((p) => p.name === '前置-🇭🇰 香港 04');
+      h.assert(relayBridge, '原生带 dialer-proxy 的节点应生成前置副本');
       h.assertEqual(
         relayBridge['dialer-proxy'],
-        '中转-🇭🇰 香港 01 | 中转',
-        '中转副本的原生 dialer-proxy 应改写为对应中转副本',
+        '前置-🇭🇰 香港 01 | 中转',
+        '前置副本的原生 dialer-proxy 应改写为对应前置副本',
       );
-      h.assert(relayNameSet.has(relayBridge['dialer-proxy']), '中转副本的 dialer-proxy 只能指向中转副本');
+      h.assert(relayNameSet.has(relayBridge['dialer-proxy']), '前置副本的 dialer-proxy 只能指向前置副本');
       const landingBridge = out.proxies.find((p) => p.name === '🇭🇰 香港 04');
-      h.assertEqual(landingBridge['dialer-proxy'], '链式中转', '落地节点原有 dialer-proxy 应被链式中转覆盖');
+      h.assertEqual(landingBridge['dialer-proxy'], '链式前置', '落地节点原有 dialer-proxy 应被链式前置覆盖');
       for (const p of relayNodes) {
         if (p['dialer-proxy']) {
-          h.assert(relayNameSet.has(p['dialer-proxy']), '中转副本 ' + p.name + ' 的 dialer-proxy 应指向中转副本');
+          h.assert(relayNameSet.has(p['dialer-proxy']), '前置副本 ' + p.name + ' 的 dialer-proxy 应指向前置副本');
         }
       }
 
-      // 链式中转成员 = 全部中转副本 + 直连
+      // 链式前置成员 = 全部前置副本 + 直连
       const relayNames = relayNodes.map((p) => p.name);
       h.assertDeep(
-        [...groupByName(groups, '链式中转').proxies].sort(),
+        [...groupByName(groups, '链式前置').proxies].sort(),
         [...relayNames, '直连'].sort(),
-        '链式中转应含所有中转副本与直连',
+        '链式前置应含所有前置副本与直连',
       );
 
       withOptions(customApi, { 手动选择: false, 香港: false }, () => {
@@ -1654,65 +1654,65 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
-  h.test('链式代理默认模式 1：默认开启中转前置两跳；模式 2 为三跳', () => {
+  h.test('链式代理默认模式 1：默认开启链式前置两跳；模式 2 为三跳', () => {
     const defaultApi = loadScript(scriptFile);
     h.assertEqual(defaultApi.ruleOptionsEnable.链式代理, 1, '链式代理应默认为模式 1');
     const out = defaultApi.main(fx.typicalSubscription());
     const groups = out['proxy-groups'];
-    const chain = groupByName(groups, '链式中转');
-    h.assert(chain, '默认应生成链式中转组');
-    h.assert(chain.proxies.includes('直连'), '链式中转应含直连选项');
-    h.assert(!groupByName(groups, '路由策略'), '默认模式 1 不应生成路由策略组');
+    const chain = groupByName(groups, '链式前置');
+    h.assert(chain, '默认应生成链式前置组');
+    h.assert(chain.proxies.includes('直连'), '链式前置应含直连选项');
+    h.assert(!groupByName(groups, '链式中转'), '默认模式 1 不应生成链式中转组');
     h.assert(!groupByName(groups, '链式落地'), '无自定义节点时模式 1 不应生成链式落地组');
     assertNoGroupDialerProxy(groups);
     assertLandingDialsThroughChain(out);
     const relayNodes = relayNodesOf(out);
     const landingNodes = landingNodesOf(out);
-    h.assertEqual(relayNodes.length, landingNodes.length, '默认模式 1 每个订阅节点都应生成中转副本');
-    h.assertEqual(policyNodesOf(out).length, 0, '默认模式 1 不应生成策略中间副本');
-    h.assert(!out.proxies.some((p) => p.name.startsWith('策略-')), '默认模式 1 不应生成策略中间副本');
+    h.assertEqual(relayNodes.length, landingNodes.length, '默认模式 1 每个订阅节点都应生成前置副本');
+    h.assertEqual(policyNodesOf(out).length, 0, '默认模式 1 不应生成中转副本');
+    h.assert(!out.proxies.some((p) => p.name.startsWith('中转-')), '默认模式 1 不应生成中转副本');
     h.assertDeep(
       [...chain.proxies].sort(),
       [...relayNodes.map((p) => p.name), '直连'].sort(),
-      '链式中转应含所有中转副本与直连',
+      '链式前置应含所有前置副本与直连',
     );
 
     withOptions(defaultApi, { 链式代理: 2 }, () => {
       const out2 = defaultApi.main(fx.typicalSubscription());
       const groups2 = out2['proxy-groups'];
-      const chain2 = groupByName(groups2, '链式中转');
-      h.assert(chain2, '模式2应生成链式中转组');
-      h.assert(chain2.proxies.includes('直连'), '链式中转应含直连选项');
+      const chain2 = groupByName(groups2, '链式前置');
+      h.assert(chain2, '模式2应生成链式前置组');
+      h.assert(chain2.proxies.includes('直连'), '链式前置应含直连选项');
       assertNoGroupDialerProxy(groups2);
       assertLandingDialsThroughChain(out2);
       const relayNodes2 = relayNodesOf(out2);
       const policyNodes2 = policyNodesOf(out2);
       const landingNodes2 = landingNodesOf(out2);
-      h.assertEqual(relayNodes2.length, landingNodes2.length, '模式 2 每个订阅节点都应生成中转副本');
-      h.assertEqual(policyNodes2.length, landingNodes2.length, '模式 2 每个订阅节点都应生成策略中间副本');
+      h.assertEqual(relayNodes2.length, landingNodes2.length, '模式 2 每个订阅节点都应生成前置副本');
+      h.assertEqual(policyNodes2.length, landingNodes2.length, '模式 2 每个订阅节点都应生成中转副本');
       h.assertDeep(
         [...chain2.proxies].sort(),
         [...relayNodes2.map((p) => p.name), '直连'].sort(),
-        '链式中转应含所有中转副本与直连',
+        '链式前置应含所有前置副本与直连',
       );
-      const policyGroup = groupByName(groups2, '路由策略');
-      h.assert(policyGroup, '模式2应生成路由策略组');
+      const policyGroup = groupByName(groups2, '链式中转');
+      h.assert(policyGroup, '模式2应生成链式中转组');
       h.assertDeep(
         [...policyGroup.proxies].sort(),
         [...policyNodes2.map((p) => p.name), '直连'].sort(),
-        '路由策略应含所有策略中间副本与直连',
+        '链式中转应含所有中转副本与直连',
       );
       const policyNameSet = new Set(policyNodes2.map((p) => p.name));
       for (const g of groups2) {
         if (g.name === 'GLOBAL') {
-          h.assert(g.proxies.includes('路由策略'), 'GLOBAL 应包含路由策略');
+          h.assert(g.proxies.includes('链式中转'), 'GLOBAL 应包含链式中转');
           continue;
         }
-        h.assert(!g.proxies.includes('路由策略'), '策略组 ' + g.name + ' 不应包含路由策略');
-        if (g.name !== '路由策略') {
+        h.assert(!g.proxies.includes('链式中转'), '策略组 ' + g.name + ' 不应包含链式中转');
+        if (g.name !== '链式中转') {
           h.assert(
             !g.proxies.some((name) => policyNameSet.has(name)),
-            '策略组 ' + g.name + ' 不应包含策略中间副本',
+            '策略组 ' + g.name + ' 不应包含中转副本',
           );
         }
       }
@@ -1721,7 +1721,7 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     });
   });
 
-  h.test('链式代理模式 1/2：中转前置与三跳组合，其余值关闭', () => {
+  h.test('链式代理模式 1/2：链式前置与三跳组合，其余值关闭', () => {
     const customApi = loadScript(
       scriptFile,
       (code) =>
@@ -1741,25 +1741,25 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     for (const mode of [true, 1]) {
       const out = runWith(mode);
       const groups = out['proxy-groups'];
-      h.assert(groupByName(groups, '链式中转'), '模式1应生成链式中转');
-      h.assert(!groupByName(groups, '路由策略'), '模式1不应生成路由策略');
+      h.assert(groupByName(groups, '链式前置'), '模式1应生成链式前置');
+      h.assert(!groupByName(groups, '链式中转'), '模式1不应生成链式中转');
       assertNoGroupDialerProxy(groups);
       assertLandingDialsThroughChain(out);
-      h.assertEqual(customProxy(out)['dialer-proxy'], '链式中转', '模式1自定义节点应经链式中转');
-      h.assert(relayNodesOf(out).length > 0, '模式1应生成中转副本');
-      h.assert(policyNodesOf(out).length === 0, '模式1不应生成策略中间副本');
+      h.assertEqual(customProxy(out)['dialer-proxy'], '链式前置', '模式1自定义节点应经链式前置');
+      h.assert(relayNodesOf(out).length > 0, '模式1应生成前置副本');
+      h.assert(policyNodesOf(out).length === 0, '模式1不应生成中转副本');
       h.assert(groups[groups.length - 1].name !== '链式落地', '模式1链式落地不应排在最后');
     }
 
     const mode2 = runWith(2);
     const groups2 = mode2['proxy-groups'];
+    h.assert(groupByName(groups2, '链式前置'), '模式2应生成链式前置');
     h.assert(groupByName(groups2, '链式中转'), '模式2应生成链式中转');
-    h.assert(groupByName(groups2, '路由策略'), '模式2应生成路由策略');
     assertNoGroupDialerProxy(groups2);
     assertLandingDialsThroughChain(mode2);
-    h.assertEqual(customProxy(mode2)['dialer-proxy'], '路由策略', '模式2自定义节点应先经路由策略');
-    h.assert(relayNodesOf(mode2).length > 0, '模式2应生成中转副本');
-    h.assert(policyNodesOf(mode2).length > 0, '模式2应生成策略中间副本');
+    h.assertEqual(customProxy(mode2)['dialer-proxy'], '链式中转', '模式2自定义节点应先经链式中转');
+    h.assert(relayNodesOf(mode2).length > 0, '模式2应生成前置副本');
+    h.assert(policyNodesOf(mode2).length > 0, '模式2应生成中转副本');
     h.assert(!groupByName(groups2, '链式落地'), '模式2不应生成链式落地组');
     const customGroup2 = groupByName(groups2, '自建节点');
     h.assert(customGroup2, '模式2配置自定义节点时应生成自建节点组');
@@ -1772,17 +1772,17 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
     for (const mode of [false, 0, 3]) {
       const out = runWith(mode);
       const groups = out['proxy-groups'];
+      h.assert(!groupByName(groups, '链式前置'), '关闭时不应生成链式前置');
       h.assert(!groupByName(groups, '链式中转'), '关闭时不应生成链式中转');
-      h.assert(!groupByName(groups, '路由策略'), '关闭时不应生成路由策略');
       h.assert(!groupByName(groups, '链式落地'), '关闭时不应生成链式落地');
       h.assert(groupByName(groups, '自建节点'), '关闭时应生成自建节点组');
       assertNoGroupDialerProxy(groups);
       h.assert(
-        out.proxies.every((p) => p['dialer-proxy'] !== '链式中转'),
-        '关闭时不应给任何节点添加链式中转 dialer-proxy',
+        out.proxies.every((p) => p['dialer-proxy'] !== '链式前置'),
+        '关闭时不应给任何节点添加链式前置 dialer-proxy',
       );
+      h.assert(!out.proxies.some((p) => p.name.startsWith('前置-')), '关闭时不应生成前置副本');
       h.assert(!out.proxies.some((p) => p.name.startsWith('中转-')), '关闭时不应生成中转副本');
-      h.assert(!out.proxies.some((p) => p.name.startsWith('策略-')), '关闭时不应生成策略中间副本');
     }
   });
 
