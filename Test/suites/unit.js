@@ -144,32 +144,63 @@ function runUnitTests(h, api) {
     password: 'x',
     ...extra,
   });
-  h.test('模式 2 不拆分：节点原样保留，不添加 dialer-proxy', () =>
-    withOptions(api, { 链式代理: 2 }, () => {
+  h.test('模式 0 不拆分：节点原样保留，不添加 dialer-proxy', () =>
+    withOptions(api, { 链式代理: 0 }, () => {
       const input = [mkChainProxy('A', { 'dialer-proxy': 'B' }), mkChainProxy('B')];
       const r = api.buildChainProxies(input, []);
       h.assertEqual(r.landingProxies, input);
       h.assertEqual(r.relayProxies.length, 0);
+      h.assertEqual(r.policyProxies.length, 0);
       h.assertEqual(r.landingProxies[0]['dialer-proxy'], 'B');
     }),
   );
-  h.test('模式 3 拆分：落地节点指向链式中转，中转副本避开重名且不改指链式中转', () =>
+  h.test('旧值 3 不再开启链式代理：节点原样保留', () =>
     withOptions(api, { 链式代理: 3 }, () => {
       const input = [mkChainProxy('A', { 'dialer-proxy': 'B' }), mkChainProxy('B')];
-      const r = api.buildChainProxies(input, ['中转-A']);
+      const r = api.buildChainProxies(input, []);
+      h.assertEqual(r.landingProxies, input);
+      h.assertEqual(r.relayProxies.length, 0);
+      h.assertEqual(r.policyProxies.length, 0);
+    }),
+  );
+  h.test('模式 1 拆分：落地节点指向链式中转，不生成策略中间副本', () =>
+    withOptions(api, { 链式代理: 1 }, () => {
+      const input = [mkChainProxy('A', { 'dialer-proxy': 'B' }), mkChainProxy('B')];
+      const r = api.buildChainProxies(input, []);
+      h.assert(
+        r.landingProxies.every((p) => p['dialer-proxy'] === '链式中转'),
+        '模式 1 落地节点应指向链式中转',
+      );
+      h.assertEqual(r.relayProxies.length, 2, '模式 1 应生成中转副本');
+      h.assertEqual(r.policyProxies.length, 0, '模式 1 不应生成策略中间副本');
+    }),
+  );
+  h.test('模式 2（三跳）拆分：落地节点指向订阅路由策略，策略副本指向链式中转，中转副本不指向任何组', () =>
+    withOptions(api, { 链式代理: 2 }, () => {
+      const input = [mkChainProxy('A', { 'dialer-proxy': 'B' }), mkChainProxy('B')];
+      const r = api.buildChainProxies(input, ['中转-A', '策略-A']);
       h.assertDeep(
         r.landingProxies.map((p) => p.name),
         ['A', 'B'],
         '落地节点应保留原名',
       );
       h.assert(
-        r.landingProxies.every((p) => p['dialer-proxy'] === '链式中转'),
-        '落地节点应统一指向链式中转',
+        r.landingProxies.every((p) => p['dialer-proxy'] === '订阅路由策略'),
+        '模式 2 落地节点应统一指向订阅路由策略',
       );
       h.assertDeep(
         r.relayProxies.map((p) => p.name),
         ['中转-中转-A', '中转-B'],
         '中转副本应加前缀并避开已占用名称',
+      );
+      h.assertDeep(
+        r.policyProxies.map((p) => p.name),
+        ['策略-策略-A', '策略-B'],
+        '策略副本应加前缀并避开已占用名称',
+      );
+      h.assert(
+        r.policyProxies.every((p) => p['dialer-proxy'] === '链式中转'),
+        '策略中间副本应统一指向链式中转',
       );
       h.assertEqual(
         r.relayProxies[0]['dialer-proxy'],
@@ -178,8 +209,8 @@ function runUnitTests(h, api) {
       );
       h.assert(!('dialer-proxy' in r.relayProxies[1]), '无原生引用的中转副本不应带 dialer-proxy');
       h.assert(
-        !r.relayProxies.some((p) => p['dialer-proxy'] === '链式中转'),
-        '中转副本不应指向链式中转',
+        !r.relayProxies.some((p) => p['dialer-proxy'] === '链式中转' || p['dialer-proxy'] === '订阅路由策略'),
+        '中转副本不应指向链式中转或订阅路由策略',
       );
     }),
   );
